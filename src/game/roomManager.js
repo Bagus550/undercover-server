@@ -11,37 +11,63 @@ function makeRoomCode() {
   return code;
 }
 
+function sanitizeAvatarColor(value) {
+  return Number.isInteger(value) ? value : null;
+}
+
+function sanitizeEmoji(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, 16) : null;
+}
+
 export class RoomManager {
-  constructor({ ttlMs, hostMigrationMs }) {
+  constructor({ ttlMs, hostMigrationMs, eliminationRevealMs = 3_500 }) {
     this.ttlMs = ttlMs;
     this.hostMigrationMs = hostMigrationMs;
+    this.eliminationRevealMs = eliminationRevealMs;
     this.rooms = new Map();
     this.cleanupTimer = null;
     this.hostTimers = new Map();
+    this.phaseTimers = new Map();
   }
 
-  createRoom({ hostName, socketId, config = {} }) {
+  bumpVersion(room) {
+    room.version += 1;
+    room.updatedAt = Date.now();
+    return room.version;
+  }
+
+  createRoom({
+    hostName,
+    avatarEmoji = null,
+    avatarColorValue = null,
+    socketId,
+    config = {},
+  }) {
     let code = makeRoomCode();
     while (this.rooms.has(code)) code = makeRoomCode();
 
     const hostId = crypto.randomUUID();
-    const hostToken = crypto.randomUUID();
+    const reconnectToken = crypto.randomUUID();
     const now = Date.now();
 
     const room = {
       code,
       hostId,
       phase: RoundPhase.LOBBY,
-      roundNumber: 0,
-      config: { ...createDefaultConfig(), ...config },
+      roundNumber: 1,
+      version: 1,
+      config: createDefaultConfig(config),
       players: [
         {
           id: hostId,
-          token: hostToken,
+          reconnectToken,
           name: (hostName || "Host").trim().slice(0, 24),
+          avatarEmoji: sanitizeEmoji(avatarEmoji),
+          avatarColorValue: sanitizeAvatarColor(avatarColorValue),
           socketId,
           isConnected: true,
-          isSeatReserved: true,
           isAlive: true,
           role: null,
           secretWord: null,
@@ -49,10 +75,9 @@ export class RoomManager {
       ],
       activeWordPair: null,
       usedPairIds: [],
-      revealOrder: [],
-      revealIndex: 0,
-      isCurrentRoleRevealed: false,
+      phaseAcks: [],
       votes: {},
+      revealedVotes: {},
       lastVoteResult: null,
       lastEliminatedPlayerId: null,
       pendingMrWhitePlayerId: null,
@@ -63,7 +88,7 @@ export class RoomManager {
     };
 
     this.rooms.set(code, room);
-    return { room, playerId: hostId, playerToken: hostToken };
+    return { room, playerId: hostId, reconnectToken };
   }
 
   getRoom(code) {
@@ -76,43 +101,120 @@ export class RoomManager {
     );
   }
 
-  joinOrReconnect(code, { name, playerToken, socketId }) {
+  joinRoom(
+    code,
+    { name, avatarEmoji = null, avatarColorValue = null, socketId },
+  ) {
     const room = this.getRoom(code);
     if (!room) return { ok: false, error: "Room tidak ditemukan." };
 
-    room.updatedAt = Date.now();
+    if (room.phase !== RoundPhase.LOBBY) {
+      return { ok: false, error: "Room sudah memulai permainan." };
+    }
+    if (room.players.length >= room.config.playerCount) {
+      return { ok: false, error: "Room sudah penuh." };
+    }
 
-    if (playerToken) {
-      const existing = room.players.find((p) => p.token === playerToken);
-      if (existing) {
-        existing.socketId = socketId;
-        existing.isConnected = true;
-        this.clearHostMigration(room.code, existing.id);
-        return {
-          ok: true,
-          room,
-          playerId: existing.id,
-          playerToken: existing.token,
-          reconnected: true,
-        };
-      }
+    const cleanName = (name || "Player").trim().slice(0, 24);
+    const duplicate = room.players.some(
+      (p) => p.name.trim().toLowerCase() === cleanName.toLowerCase(),
+    );
+    if (duplicate) {
+      return {
+        ok: false,
+        error: `Nama "${cleanName}" sudah dipakai pemain di room ini.`,
+      };
     }
 
     const playerId = crypto.randomUUID();
-    const token = crypto.randomUUID();
+    const reconnectToken = crypto.randomUUID();
     room.players.push({
       id: playerId,
-      token,
-      name: (name || "Player").trim().slice(0, 24),
+      reconnectToken,
+      name: cleanName,
+      avatarEmoji: sanitizeEmoji(avatarEmoji),
+      avatarColorValue: sanitizeAvatarColor(avatarColorValue),
       socketId,
       isConnected: true,
-      isSeatReserved: true,
       isAlive: true,
       role: null,
       secretWord: null,
     });
+    this.bumpVersion(room);
 
-    return { ok: true, room, playerId, playerToken: token, reconnected: false };
+    return { ok: true, room, playerId, reconnectToken };
+  }
+
+  reconnectPlayer(code, { playerId, reconnectToken, socketId }) {
+    const room = this.getRoom(code);
+    if (!room) return { ok: false, error: "Room tidak ditemukan." };
+
+    if (!playerId || !reconnectToken) {
+      return { ok: false, error: "Kredensial reconnect tidak lengkap." };
+    }
+
+    const existing = room.players.find(
+      (p) => p.id === playerId && p.reconnectToken === reconnectToken,
+    );
+    if (!existing) {
+      return {
+        ok: false,
+        error: "Sesi pemain tidak valid atau sudah berakhir.",
+      };
+    }
+
+    const previousSocketId = existing.socketId;
+    existing.socketId = socketId;
+    existing.isConnected = true;
+    this.clearHostMigration(room.code, existing.id);
+    this.bumpVersion(room);
+
+    return { ok: true, room, player: existing, previousSocketId };
+  }
+
+  removePlayer(roomCode, playerId) {
+    const room = this.getRoom(roomCode);
+    if (!room) return null;
+
+    this.clearHostMigration(room.code, playerId);
+    room.players = room.players.filter((player) => player.id !== playerId);
+
+    if (room.players.length === 0) {
+      this.clearRoomTimers(room.code);
+      this.rooms.delete(room.code);
+      return null;
+    }
+
+    if (room.hostId === playerId) {
+      room.hostId =
+        room.players.find((player) => player.isConnected)?.id ||
+        room.players[0].id;
+    }
+
+    delete room.votes[playerId];
+    room.phaseAcks = room.phaseAcks.filter((id) => id !== playerId);
+    this.bumpVersion(room);
+    return room;
+  }
+
+  schedulePhaseTimeout(roomCode, delayMs, callback) {
+    this.clearPhaseTimeout(roomCode);
+    const timer = setTimeout(() => {
+      this.phaseTimers.delete(roomCode);
+      const room = this.getRoom(roomCode);
+      if (!room) return;
+      callback(room);
+    }, delayMs);
+    timer.unref?.();
+    this.phaseTimers.set(roomCode, timer);
+  }
+
+  clearPhaseTimeout(roomCode) {
+    const timer = this.phaseTimers.get(roomCode);
+    if (timer) {
+      clearTimeout(timer);
+      this.phaseTimers.delete(roomCode);
+    }
   }
 
   scheduleHostMigration(roomCode, disconnectedPlayerId, onMigrated) {
@@ -135,9 +237,10 @@ export class RoomManager {
       if (!candidate) return;
 
       current.hostId = candidate.id;
-      current.updatedAt = Date.now();
+      this.bumpVersion(current);
       onMigrated?.(current);
     }, this.hostMigrationMs);
+    timer.unref?.();
 
     this.hostTimers.set(key, timer);
   }
@@ -151,39 +254,70 @@ export class RoomManager {
     }
   }
 
-  projectRoomStateForPlayer(room, viewerPlayerId) {
-    const isGameOver = room.phase === RoundPhase.GAME_OVER;
+  clearRoomTimers(roomCode) {
+    this.clearPhaseTimeout(roomCode);
+    const prefix = `${roomCode}:`;
+    for (const [key, timer] of this.hostTimers.entries()) {
+      if (key.startsWith(prefix)) {
+        clearTimeout(timer);
+        this.hostTimers.delete(key);
+      }
+    }
+  }
+
+  // Matches Flutter's RoomSnapshotDto JSON contract exactly (no secret roles/words leaked).
+  projectRoomSnapshot(room) {
+    const showVotes =
+      room.phase === RoundPhase.ELIMINATION_REVEAL ||
+      room.phase === RoundPhase.MR_WHITE_GUESS ||
+      room.phase === RoundPhase.GAME_OVER;
 
     return {
-      code: room.code,
-      hostId: room.hostId,
+      roomCode: room.code,
+      version: room.version,
       phase: room.phase,
-      roundNumber: room.roundNumber,
-      config: room.config,
-      revealIndex: room.revealIndex,
-      currentRevealPlayerId: room.revealOrder[room.revealIndex] || null,
-      isCurrentRoleRevealed: room.isCurrentRoleRevealed,
-      votedPlayerIds: Object.keys(room.votes),
-      lastVoteResult: room.lastVoteResult,
+      roundNumber: Math.max(1, room.roundNumber),
+      hostId: room.hostId,
+      settings: {
+        playerCount: room.config.playerCount,
+        undercoverCount: room.config.undercoverCount,
+        mrWhiteCount: room.config.mrWhiteCount,
+        category: room.config.category,
+        useTimer: room.config.useTimer,
+      },
+      players: room.players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        isAlive: p.isAlive,
+        isHost: p.id === room.hostId,
+        isConnected: p.isConnected,
+        avatarEmoji: p.avatarEmoji,
+        avatarColorValue: p.avatarColorValue,
+      })),
+      votes: showVotes ? { ...room.revealedVotes } : {},
+      submittedVoterIds: Object.keys(room.votes),
+      lastVoteResult: room.lastVoteResult
+        ? {
+            outcome: room.lastVoteResult.outcome,
+            targetPlayerId: room.lastVoteResult.targetPlayerId ?? null,
+            tiedPlayerIds: room.lastVoteResult.tiedPlayerIds ?? [],
+            tally: room.lastVoteResult.tally ?? {},
+          }
+        : null,
       lastEliminatedPlayerId: room.lastEliminatedPlayerId,
       pendingMrWhitePlayerId: room.pendingMrWhitePlayerId,
       winner: room.winner,
-      phaseEndsAt: room.phaseEndsAt,
-      players: room.players.map((p) => {
-        const isSelf = p.id === viewerPlayerId;
-        const revealRole =
-          isSelf ||
-          isGameOver ||
-          (!p.isAlive && room.phase === RoundPhase.ELIMINATION_REVEAL);
-        return {
-          id: p.id,
-          name: p.name,
-          isConnected: p.isConnected,
-          isAlive: p.isAlive,
-          role: revealRole ? p.role : null,
-          secretWord: isSelf ? p.secretWord : null,
-        };
-      }),
+      phaseEndsAtEpochMs: room.phaseEndsAt,
+    };
+  }
+
+  // Matches Flutter's PrivatePlayerSecret payload.
+  projectPrivateRole(room, player) {
+    return {
+      roomCode: room.code,
+      playerId: player.id,
+      role: player.role,
+      secretWord: player.secretWord,
     };
   }
 
@@ -193,6 +327,7 @@ export class RoomManager {
       const now = Date.now();
       for (const [code, room] of this.rooms.entries()) {
         if (now - room.updatedAt > this.ttlMs) {
+          this.clearRoomTimers(code);
           this.rooms.delete(code);
         }
       }

@@ -44,6 +44,7 @@ const wordBank = new WordBank();
 const roomManager = new RoomManager({
   ttlMs: env.roomTtlMs,
   hostMigrationMs: env.hostMigrationMs,
+  eliminationRevealMs: env.eliminationRevealMs,
 });
 roomManager.startCleanupInterval();
 

@@ -9,37 +9,104 @@ function shuffle(arr) {
   return copy;
 }
 
-export function createDefaultConfig() {
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function normalizeSettings(raw = {}, fallback = {}) {
+  const rawPlayerCount = Number(
+    raw.playerCount ?? fallback.playerCount ?? 4,
+  );
+  const playerCount = clamp(
+    Number.isFinite(rawPlayerCount) ? Math.trunc(rawPlayerCount) : 4,
+    3,
+    12,
+  );
+
+  const maxInfiltrators = playerCount - 1;
+  const rawUndercover = Number(
+    raw.undercoverCount ?? fallback.undercoverCount ?? 1,
+  );
+  const undercoverCount = clamp(
+    Number.isFinite(rawUndercover) ? Math.trunc(rawUndercover) : 1,
+    1,
+    maxInfiltrators,
+  );
+
+  const rawMrWhite = Number(raw.mrWhiteCount ?? fallback.mrWhiteCount ?? 1);
+  let mrWhiteCount = clamp(
+    Number.isFinite(rawMrWhite) ? Math.trunc(rawMrWhite) : 1,
+    0,
+    3,
+  );
+  if (undercoverCount + mrWhiteCount > maxInfiltrators) {
+    mrWhiteCount = clamp(maxInfiltrators - undercoverCount, 0, 3);
+  }
+
+  const rawCategory =
+    typeof raw.category === "string"
+      ? raw.category
+      : typeof raw.selectedCategory === "string"
+        ? raw.selectedCategory
+        : fallback.category || fallback.selectedCategory || "Makanan & Minuman";
+  const category = rawCategory.trim() || "Makanan & Minuman";
+
+  const useTimer =
+    typeof raw.useTimer === "boolean"
+      ? raw.useTimer
+      : typeof fallback.useTimer === "boolean"
+        ? fallback.useTimer
+        : true;
+
+  const rawTimerSeconds = Number(
+    raw.timerSeconds ?? fallback.timerSeconds ?? 120,
+  );
+  const timerSeconds = clamp(
+    Number.isFinite(rawTimerSeconds) ? Math.trunc(rawTimerSeconds) : 120,
+    30,
+    600,
+  );
+
   return {
-    playerCount: 4,
-    undercoverCount: 1,
-    mrWhiteCount: 0,
-    includeMrWhite: false,
-    selectedCategory: "Umum",
-    useTimer: false,
-    timerSeconds: 60,
+    playerCount,
+    undercoverCount,
+    mrWhiteCount,
+    category,
+    useTimer,
+    timerSeconds,
   };
+}
+
+export function createDefaultConfig(overrides = {}) {
+  return normalizeSettings(overrides);
 }
 
 export function startRound(room, wordBank) {
   const cfg = room.config;
-  const activePlayers = room.players.filter(
-    (p) => p.isConnected || p.isSeatReserved,
-  );
-  if (activePlayers.length < 4) {
-    return { ok: false, error: "Minimal 4 pemain untuk memulai ronde." };
+  const activePlayers = room.players.filter((p) => p.isConnected);
+
+  if (activePlayers.length < 3) {
+    return {
+      ok: false,
+      error: "Minimal 3 pemain yang terhubung untuk memulai permainan.",
+    };
   }
 
-  const pair = wordBank.pickPair(cfg.selectedCategory, room.usedPairIds);
+  if (activePlayers.length !== cfg.playerCount) {
+    return {
+      ok: false,
+      error: `Ronde membutuhkan tepat ${cfg.playerCount} pemain yang terhubung.`,
+    };
+  }
+
+  const pair = wordBank.pickPair(cfg.category, room.usedPairIds);
   if (!pair) {
     return { ok: false, error: "Bank kata kosong." };
   }
 
-  const mrWhiteTotal = cfg.includeMrWhite ? cfg.mrWhiteCount : 0;
-  const undercoverTotal = Math.min(
-    cfg.undercoverCount,
-    Math.max(1, activePlayers.length - 2),
-  );
+  const mrWhiteTotal = clamp(cfg.mrWhiteCount, 0, Math.max(0, activePlayers.length - 2));
+  const maxUndercover = Math.max(0, activePlayers.length - mrWhiteTotal - 1);
+  const undercoverTotal = clamp(cfg.undercoverCount, 1, maxUndercover);
 
   const roles = [];
   for (let i = 0; i < undercoverTotal; i += 1) roles.push(Role.UNDERCOVER);
@@ -69,13 +136,12 @@ export function startRound(room, wordBank) {
     };
   });
 
-  room.roundNumber += 1;
+  room.roundNumber = 1;
   room.activeWordPair = pair;
   room.usedPairIds = [...room.usedPairIds, pair.id];
-  room.revealOrder = activePlayers.map((p) => p.id);
-  room.revealIndex = 0;
-  room.isCurrentRoleRevealed = false;
+  room.phaseAcks = [];
   room.votes = {};
+  room.revealedVotes = {};
   room.lastVoteResult = null;
   room.lastEliminatedPlayerId = null;
   room.pendingMrWhitePlayerId = null;
@@ -87,66 +153,92 @@ export function startRound(room, wordBank) {
   return { ok: true };
 }
 
+// Matches Flutter's ClassicModeRule.evaluateWinner exactly.
 export function evaluateWinner(room) {
   const alive = room.players.filter((p) => p.isAlive);
-  const aliveUndercover = alive.filter(
+  const aliveCivilians = alive.filter((p) => p.role === Role.CIVILIAN).length;
+  const aliveUndercovers = alive.filter(
     (p) => p.role === Role.UNDERCOVER,
   ).length;
-  const aliveMrWhite = alive.filter((p) => p.role === Role.MR_WHITE).length;
-  const aliveCivilian = alive.filter((p) => p.role === Role.CIVILIAN).length;
+  const aliveMrWhites = alive.filter((p) => p.role === Role.MR_WHITE).length;
 
-  if (aliveUndercover === 0 && aliveMrWhite === 0) return Role.CIVILIAN;
-  if (aliveUndercover + aliveMrWhite >= aliveCivilian) return Role.UNDERCOVER;
+  if (aliveUndercovers === 0 && aliveMrWhites === 0) {
+    return Role.CIVILIAN;
+  }
+  if (aliveUndercovers >= aliveCivilians && aliveUndercovers > 0) {
+    return Role.UNDERCOVER;
+  }
   return null;
 }
 
 export function tallyVotes(room) {
-  const tally = {};
-  for (const targetId of Object.values(room.votes)) {
-    tally[targetId] = (tally[targetId] || 0) + 1;
-  }
+  const alivePlayers = room.players.filter((p) => p.isAlive);
+  const aliveIds = new Set(alivePlayers.map((p) => p.id));
+  const tally = Object.fromEntries(alivePlayers.map((p) => [p.id, 0]));
 
-  let maxVotes = 0;
-  let leaders = [];
-  for (const [targetId, count] of Object.entries(tally)) {
-    if (count > maxVotes) {
-      maxVotes = count;
-      leaders = [targetId];
-    } else if (count === maxVotes) {
-      leaders.push(targetId);
+  for (const [voterId, targetId] of Object.entries(room.votes)) {
+    if (aliveIds.has(voterId) && aliveIds.has(targetId)) {
+      tally[targetId] = (tally[targetId] ?? 0) + 1;
     }
   }
 
+  const submittedSnapshot = { ...room.votes };
   room.votes = {};
+  room.revealedVotes = submittedSnapshot;
 
-  if (leaders.length === 0) {
+  const counts = Object.values(tally);
+  const maxVotes = counts.length === 0 ? 0 : Math.max(...counts);
+
+  if (maxVotes === 0) {
     room.lastVoteResult = {
       outcome: VoteOutcome.TIE_SKIP,
       targetPlayerId: null,
       tiedPlayerIds: [],
       tally,
     };
+    room.lastEliminatedPlayerId = null;
+    room.pendingMrWhitePlayerId = null;
+    room.roundNumber += 1;
     room.phase = RoundPhase.DISCUSSION;
-    return;
+    room.phaseEndsAt = room.config.useTimer
+      ? Date.now() + room.config.timerSeconds * 1000
+      : null;
+    room.updatedAt = Date.now();
+    return { nextPhase: RoundPhase.DISCUSSION, outcome: VoteOutcome.TIE_SKIP };
   }
 
-  if (leaders.length > 1) {
+  const topIds = Object.entries(tally)
+    .filter(([, count]) => count === maxVotes)
+    .map(([id]) => id);
+
+  if (topIds.length > 1) {
     room.lastVoteResult = {
       outcome: VoteOutcome.TIE_SKIP,
       targetPlayerId: null,
-      tiedPlayerIds: leaders,
+      tiedPlayerIds: topIds,
       tally,
     };
+    room.lastEliminatedPlayerId = null;
+    room.pendingMrWhitePlayerId = null;
+    room.roundNumber += 1;
     room.phase = RoundPhase.DISCUSSION;
-    return;
+    room.phaseEndsAt = room.config.useTimer
+      ? Date.now() + room.config.timerSeconds * 1000
+      : null;
+    room.updatedAt = Date.now();
+    return { nextPhase: RoundPhase.DISCUSSION, outcome: VoteOutcome.TIE_SKIP };
   }
 
-  const targetId = leaders[0];
+  const targetId = topIds[0];
   const target = room.players.find((p) => p.id === targetId);
   if (target) {
     target.isAlive = false;
     room.lastEliminatedPlayerId = target.id;
   }
+
+  const requiresMrWhiteGuess = target?.role === Role.MR_WHITE;
+  room.pendingMrWhitePlayerId = requiresMrWhiteGuess ? target.id : null;
+  room.winner = requiresMrWhiteGuess ? null : evaluateWinner(room);
 
   room.lastVoteResult = {
     outcome: VoteOutcome.ELIMINATED,
@@ -154,12 +246,75 @@ export function tallyVotes(room) {
     tiedPlayerIds: [],
     tally,
   };
+  room.phase = RoundPhase.ELIMINATION_REVEAL;
+  room.phaseEndsAt = null;
+  room.updatedAt = Date.now();
 
-  if (target?.role === Role.MR_WHITE) {
-    room.pendingMrWhitePlayerId = target.id;
+  return {
+    nextPhase: RoundPhase.ELIMINATION_REVEAL,
+    outcome: VoteOutcome.ELIMINATED,
+    eliminatedPlayer: target ?? null,
+    requiresMrWhiteGuess,
+    winner: room.winner,
+  };
+}
+
+export function completeEliminationReveal(room) {
+  if (room.phase !== RoundPhase.ELIMINATION_REVEAL) return false;
+
+  if (room.pendingMrWhitePlayerId) {
     room.phase = RoundPhase.MR_WHITE_GUESS;
-    return;
+    room.phaseEndsAt = null;
+    room.updatedAt = Date.now();
+    return true;
   }
 
-  room.phase = RoundPhase.ELIMINATION_REVEAL;
+  if (room.winner) {
+    room.phase = RoundPhase.GAME_OVER;
+    room.phaseEndsAt = null;
+    room.updatedAt = Date.now();
+    return true;
+  }
+
+  room.roundNumber += 1;
+  room.phase = RoundPhase.DISCUSSION;
+  room.phaseEndsAt = room.config.useTimer
+    ? Date.now() + room.config.timerSeconds * 1000
+    : null;
+  room.updatedAt = Date.now();
+  return true;
+}
+
+export function resolveMrWhiteGuess(room, guess) {
+  const cleanGuess =
+    typeof guess === "string" ? guess.trim().toLowerCase() : "";
+  const civilianWord = (room.activeWordPair?.civilian || "")
+    .trim()
+    .toLowerCase();
+
+  room.pendingMrWhitePlayerId = null;
+
+  if (cleanGuess && civilianWord && cleanGuess === civilianWord) {
+    room.winner = Role.MR_WHITE;
+    room.phase = RoundPhase.GAME_OVER;
+    room.phaseEndsAt = null;
+    room.updatedAt = Date.now();
+    return { isCorrect: true, winner: Role.MR_WHITE };
+  }
+
+  const winner = evaluateWinner(room);
+  room.winner = winner;
+  if (winner) {
+    room.phase = RoundPhase.GAME_OVER;
+    room.phaseEndsAt = null;
+  } else {
+    room.roundNumber += 1;
+    room.votes = {};
+    room.phase = RoundPhase.DISCUSSION;
+    room.phaseEndsAt = room.config.useTimer
+      ? Date.now() + room.config.timerSeconds * 1000
+      : null;
+  }
+  room.updatedAt = Date.now();
+  return { isCorrect: false, winner };
 }

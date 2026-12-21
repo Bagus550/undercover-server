@@ -1,0 +1,1981 @@
+This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of the entire repository's contents.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+scripts/
+  smoke-branch.mjs
+  smoke-test.mjs
+src/
+  config/
+    env.js
+  data/
+    classic_id.json
+  game/
+    engine.js
+    roomManager.js
+    types.js
+    wordBank.js
+  sockets/
+    registerHandlers.js
+  server.js
+.env.example
+.gitignore
+package.json
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="scripts/smoke-branch.mjs">
+import { io } from "socket.io-client";
+
+const URL = process.env.SERVER_URL || "http://localhost:4000";
+
+function connectClient(label) {
+  return new Promise((resolve, reject) => {
+    const socket = io(URL, {
+      transports: ["websocket", "polling"],
+      reconnection: false,
+      timeout: 5000,
+    });
+    socket.on("connect", () => resolve({ label, socket }));
+    socket.on("connect_error", (err) => {
+      reject(new Error(`${label} connect_error: ${err.message}`));
+    });
+  });
+}
+
+function authAck(socket, event, payload) {
+  return new Promise((resolve, reject) => {
+    socket.timeout(5000).emit(event, payload, (err, res) => {
+      if (err) return reject(new Error(`${event} timeout: ${err.message}`));
+      if (!res?.ok) {
+        return reject(new Error(`${event} failed: ${res?.message || "unknown"}`));
+      }
+      resolve(res);
+    });
+  });
+}
+
+function waitFor(conditionFn, timeoutMs = 5000, label = "condition") {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const timer = setInterval(() => {
+      const value = conditionFn();
+      if (value) {
+        clearInterval(timer);
+        resolve(value);
+        return;
+      }
+      if (Date.now() - started > timeoutMs) {
+        clearInterval(timer);
+        reject(new Error(`Timeout waiting for ${label}`));
+      }
+    }, 25);
+  });
+}
+
+async function run() {
+  const clients = await Promise.all([
+    connectClient("Host"),
+    connectClient("P2"),
+    connectClient("P3"),
+    connectClient("P4"),
+  ]);
+
+  const snapshots = new Map();
+  const privateRoles = new Map();
+
+  for (const c of clients) {
+    c.socket.on("room_snapshot", (dto) => snapshots.set(c.label, dto));
+    c.socket.on("private_role", (secret) => privateRoles.set(c.label, secret));
+  }
+
+  const host = clients[0];
+  const created = await authAck(host.socket, "create_room", {
+    name: "Host",
+    settings: {
+      playerCount: 4,
+      undercoverCount: 1,
+      mrWhiteCount: 1,
+      category: "Makanan & Minuman",
+      useTimer: false,
+    },
+  });
+  const roomCode = created.roomCode;
+  const sessions = [
+    {
+      label: "Host",
+      socket: host.socket,
+      playerId: created.playerId,
+      reconnectToken: created.reconnectToken,
+    },
+  ];
+
+  for (let i = 1; i < clients.length; i += 1) {
+    const joined = await authAck(clients[i].socket, "join_room", {
+      roomCode,
+      name: clients[i].label,
+    });
+    sessions.push({
+      label: clients[i].label,
+      socket: clients[i].socket,
+      playerId: joined.playerId,
+      reconnectToken: joined.reconnectToken,
+    });
+  }
+
+  await waitFor(
+    () => snapshots.get("Host")?.players?.length === 4,
+    3000,
+    "4 players joined",
+  );
+
+  // 1) Reconnect P2 using reconnect_room
+  const p2Old = sessions[1];
+  p2Old.socket.disconnect();
+  await waitFor(
+    () =>
+      snapshots
+        .get("Host")
+        ?.players?.find((p) => p.id === p2Old.playerId)?.isConnected === false,
+    3000,
+    "P2 disconnected",
+  );
+
+  const p2NewSocket = (await connectClient("P2-re")).socket;
+  p2NewSocket.on("room_snapshot", (dto) => snapshots.set("P2", dto));
+  p2NewSocket.on("private_role", (secret) => privateRoles.set("P2", secret));
+  p2NewSocket.emit("reconnect_room", {
+    roomCode,
+    playerId: p2Old.playerId,
+    reconnectToken: p2Old.reconnectToken,
+  });
+
+  await waitFor(
+    () =>
+      snapshots
+        .get("Host")
+        ?.players?.find((p) => p.id === p2Old.playerId)?.isConnected === true,
+    3000,
+    "P2 reconnected",
+  );
+  sessions[1] = { ...p2Old, socket: p2NewSocket };
+  console.log("[OK] Reconnect P2 mempertahankan playerId:", p2Old.playerId);
+
+  // 2) Start game & verify reconnect also restores private_role
+  sessions[0].socket.emit("start_game", { roomCode });
+  await waitFor(
+    () =>
+      snapshots.get("Host")?.phase === "reveal" &&
+      sessions.every((s) => privateRoles.has(s.label)),
+    3000,
+    "reveal phase",
+  );
+
+  // All advance reveal -> discussion
+  for (const s of sessions) {
+    s.socket.emit("advance_reveal", { roomCode });
+  }
+  await waitFor(
+    () => snapshots.get("Host")?.phase === "discussion",
+    3000,
+    "discussion phase",
+  );
+
+  // 3) Tie vote (2 votes P2, 2 votes P3 -> tieSkip back to discussion, roundNumber=2)
+  sessions[0].socket.emit("start_voting", { roomCode });
+  await waitFor(
+    () => snapshots.get("Host")?.phase === "voting",
+    3000,
+    "voting phase",
+  );
+
+  sessions[0].socket.emit("submit_vote", {
+    roomCode,
+    targetPlayerId: sessions[1].playerId,
+  });
+  sessions[1].socket.emit("submit_vote", {
+    roomCode,
+    targetPlayerId: sessions[1].playerId,
+  });
+  sessions[2].socket.emit("submit_vote", {
+    roomCode,
+    targetPlayerId: sessions[2].playerId,
+  });
+  sessions[3].socket.emit("submit_vote", {
+    roomCode,
+    targetPlayerId: sessions[2].playerId,
+  });
+
+  await waitFor(
+    () =>
+      snapshots.get("Host")?.phase === "discussion" &&
+      snapshots.get("Host")?.lastVoteResult?.outcome === "tieSkip",
+    3000,
+    "tieSkip back to discussion",
+  );
+
+  const afterTie = snapshots.get("Host");
+  console.log("[OK] Tie vote result:", {
+    outcome: afterTie.lastVoteResult.outcome,
+    phase: afterTie.phase,
+    roundNumber: afterTie.roundNumber,
+  });
+
+  // 4) Host migration
+  const oldHostId = sessions[0].playerId;
+  sessions[0].socket.disconnect();
+  const waitMs = Number(process.env.WAIT_MIGRATION_MS || 2000);
+  await waitFor(
+    () => snapshots.get("P2")?.hostId !== oldHostId,
+    waitMs,
+    "host migration",
+  );
+  console.log("[OK] Host migrated:", {
+    oldHostId,
+    newHostId: snapshots.get("P2").hostId,
+  });
+
+  for (const s of sessions) s.socket.disconnect();
+  console.log("BRANCH SMOKE PASS");
+}
+
+run().catch((err) => {
+  console.error("BRANCH SMOKE FAIL:", err);
+  process.exit(1);
+});
+</file>
+
+<file path="scripts/smoke-test.mjs">
+import { io } from "socket.io-client";
+
+const URL = process.env.SERVER_URL || "http://localhost:4000";
+
+function connectClient(label) {
+  return new Promise((resolve, reject) => {
+    const socket = io(URL, {
+      transports: ["websocket", "polling"],
+      reconnection: false,
+      timeout: 5000,
+    });
+    socket.on("connect", () => resolve({ label, socket }));
+    socket.on("connect_error", (err) => {
+      reject(new Error(`${label} connect_error: ${err.message}`));
+    });
+  });
+}
+
+function authAck(socket, event, payload) {
+  return new Promise((resolve, reject) => {
+    socket.timeout(5000).emit(event, payload, (err, res) => {
+      if (err) return reject(new Error(`${event} timeout: ${err.message}`));
+      if (!res?.ok) {
+        return reject(new Error(`${event} failed: ${res?.message || "unknown"}`));
+      }
+      resolve(res);
+    });
+  });
+}
+
+function waitFor(conditionFn, timeoutMs = 5000, label = "condition") {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const timer = setInterval(() => {
+      const value = conditionFn();
+      if (value) {
+        clearInterval(timer);
+        resolve(value);
+        return;
+      }
+      if (Date.now() - started > timeoutMs) {
+        clearInterval(timer);
+        reject(new Error(`Timeout waiting for ${label}`));
+      }
+    }, 25);
+  });
+}
+
+async function run() {
+  const clients = await Promise.all([
+    connectClient("Host"),
+    connectClient("P2"),
+    connectClient("P3"),
+    connectClient("P4"),
+  ]);
+
+  const snapshots = new Map();
+  const privateRoles = new Map();
+  const errors = [];
+
+  for (const c of clients) {
+    c.socket.on("room_snapshot", (dto) => {
+      snapshots.set(c.label, dto);
+    });
+    c.socket.on("private_role", (secret) => {
+      privateRoles.set(c.label, secret);
+    });
+    c.socket.on("room_error", (err) => {
+      errors.push({ label: c.label, message: err?.message });
+    });
+  }
+
+  const hostClient = clients[0];
+  const created = await authAck(hostClient.socket, "create_room", {
+    name: "Host",
+    avatarEmoji: "🕵️",
+    avatarColorValue: 0xff005c55,
+    settings: {
+      playerCount: 4,
+      undercoverCount: 1,
+      mrWhiteCount: 1,
+      category: "Makanan & Minuman",
+      useTimer: true,
+    },
+  });
+
+  const roomCode = created.roomCode;
+  const sessions = [
+    {
+      label: "Host",
+      socket: hostClient.socket,
+      playerId: created.playerId,
+      reconnectToken: created.reconnectToken,
+    },
+  ];
+
+  for (let i = 1; i < clients.length; i += 1) {
+    const c = clients[i];
+    const joined = await authAck(c.socket, "join_room", {
+      roomCode,
+      name: c.label,
+      avatarEmoji: "🦊",
+      avatarColorValue: 0xffba0035,
+    });
+    sessions.push({
+      label: c.label,
+      socket: c.socket,
+      playerId: joined.playerId,
+      reconnectToken: joined.reconnectToken,
+    });
+  }
+
+  await waitFor(
+    () => snapshots.get("Host")?.players?.length === 4,
+    3000,
+    "4 players in lobby snapshot",
+  );
+  console.log(`Room ${roomCode} siap dengan 4 pemain.`);
+
+  // Verify no secret leakage in lobby snapshot
+  const lobbySnap = snapshots.get("Host");
+  if (lobbySnap.players.some((p) => "role" in p || "secretWord" in p)) {
+    throw new Error("LEAK: role/secretWord muncul di players[] snapshot lobby.");
+  }
+
+  // Start game
+  hostClient.socket.emit("start_game", { roomCode });
+  await waitFor(
+    () =>
+      snapshots.get("Host")?.phase === "reveal" &&
+      sessions.every((s) => privateRoles.has(s.label)),
+    3000,
+    "reveal phase and private roles",
+  );
+
+  for (const s of sessions) {
+    const snap = snapshots.get(s.label);
+    if (snap.players.some((p) => "role" in p || "secretWord" in p)) {
+      throw new Error(`LEAK: snapshot untuk ${s.label} memuat role/secretWord.`);
+    }
+    const secret = privateRoles.get(s.label);
+    console.log(
+      `  [${s.label}] phase=${snap.phase} role=${secret.role} word=${secret.secretWord}`,
+    );
+  }
+
+  // Every player confirms reveal -> auto transition to discussion
+  for (const s of sessions) {
+    s.socket.emit("advance_reveal", { roomCode });
+  }
+  await waitFor(
+    () => snapshots.get("Host")?.phase === "discussion",
+    3000,
+    "discussion phase",
+  );
+  if (!snapshots.get("Host").phaseEndsAtEpochMs) {
+    throw new Error("phaseEndsAtEpochMs seharusnya terisi saat useTimer=true.");
+  }
+
+  // Host starts voting
+  hostClient.socket.emit("start_voting", { roomCode });
+  await waitFor(
+    () => snapshots.get("Host")?.phase === "voting",
+    3000,
+    "voting phase",
+  );
+
+  // Vote out P2 unanimously -> auto tally -> eliminationReveal
+  const target = sessions[1];
+  for (let i = 0; i < sessions.length; i += 1) {
+    sessions[i].socket.emit("submit_vote", {
+      roomCode,
+      targetPlayerId: target.playerId,
+    });
+    if (i < sessions.length - 1) {
+      await waitFor(
+        () => snapshots.get("Host")?.submittedVoterIds?.length === i + 1,
+        3000,
+        `submittedVoterIds=${i + 1}`,
+      );
+      if (Object.keys(snapshots.get("Host").votes).length !== 0) {
+        throw new Error("LEAK: votes map seharusnya kosong sebelum reveal.");
+      }
+    }
+  }
+
+  await waitFor(
+    () => snapshots.get("Host")?.phase === "eliminationReveal",
+    3000,
+    "eliminationReveal phase",
+  );
+
+  const elimSnap = snapshots.get("Host");
+  console.log("Setelah voting:", {
+    phase: elimSnap.phase,
+    outcome: elimSnap.lastVoteResult?.outcome,
+    eliminatedId: elimSnap.lastEliminatedPlayerId,
+    votesRevealed: Object.keys(elimSnap.votes).length,
+  });
+
+  if (errors.length > 0) {
+    throw new Error(`Unexpected room_error: ${JSON.stringify(errors)}`);
+  }
+
+  // Leave room cleanly
+  for (const s of sessions) {
+    s.socket.emit("leave_room", { roomCode });
+    s.socket.disconnect();
+  }
+  console.log("SMOKE TEST PASS");
+}
+
+run().catch((err) => {
+  console.error("SMOKE TEST FAIL:", err);
+  process.exit(1);
+});
+</file>
+
+<file path="src/config/env.js">
+import "dotenv/config";
+
+const rawOrigins =
+  process.env.CORS_ORIGINS || "http://localhost:3000,http://localhost:5173";
+
+export const env = {
+  port: Number(process.env.PORT || 4000),
+  corsOrigins: rawOrigins
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
+  roomTtlMs: Number(process.env.ROOM_TTL_MS || 2 * 60 * 60 * 1000),
+  hostMigrationMs: Number(process.env.HOST_MIGRATION_MS || 15_000),
+  eliminationRevealMs: Number(process.env.ELIMINATION_REVEAL_MS || 3_500),
+  discussionTimerSeconds: Number(process.env.DISCUSSION_TIMER_SECONDS || 120),
+};
+</file>
+
+<file path="src/data/classic_id.json">
+{
+  "pairs": [
+    { "id": "pair_001", "category": "Makanan & Minuman", "civilian": "Kopi Tubruk", "undercover": "Es Kopi Susu" },
+    { "id": "pair_002", "category": "Makanan & Minuman", "civilian": "Bakso", "undercover": "Mie Ayam" },
+    { "id": "pair_003", "category": "Makanan & Minuman", "civilian": "Sate Ayam", "undercover": "Gulai Kambing" },
+    { "id": "pair_004", "category": "Tempat Populer", "civilian": "Pasar Malam", "undercover": "Alun-Alun" },
+    { "id": "pair_005", "category": "Tempat Populer", "civilian": "Warkop", "undercover": "Kafe" },
+    { "id": "pair_006", "category": "Profesi & Hobi", "civilian": "Fotografer", "undercover": "Videografer" },
+    { "id": "pair_007", "category": "Profesi & Hobi", "civilian": "Barista", "undercover": "Peracik Kopi" },
+    { "id": "pair_008", "category": "Benda Sehari-hari", "civilian": "Powerbank", "undercover": "Charger" },
+    { "id": "pair_009", "category": "Benda Sehari-hari", "civilian": "Multimeter", "undercover": "Obeng Tespen" },
+    { "id": "pair_010", "category": "Makanan & Minuman", "civilian": "Nasi Goreng", "undercover": "Mie Goreng" },
+    { "id": "pair_011", "category": "Makanan & Minuman", "civilian": "Rendang", "undercover": "Semur Daging" },
+    { "id": "pair_012", "category": "Makanan & Minuman", "civilian": "Soto Ayam", "undercover": "Rawon" },
+    { "id": "pair_013", "category": "Makanan & Minuman", "civilian": "Gado-Gado", "undercover": "Pecel" },
+    { "id": "pair_014", "category": "Makanan & Minuman", "civilian": "Ketoprak", "undercover": "Karedok" },
+    { "id": "pair_015", "category": "Makanan & Minuman", "civilian": "Pempek", "undercover": "Siomay" },
+    { "id": "pair_016", "category": "Makanan & Minuman", "civilian": "Martabak Telur", "undercover": "Roti Canai" },
+    { "id": "pair_017", "category": "Makanan & Minuman", "civilian": "Martabak Manis", "undercover": "Pukis" },
+    { "id": "pair_018", "category": "Makanan & Minuman", "civilian": "Gudeg", "undercover": "Opor Ayam" },
+    { "id": "pair_019", "category": "Makanan & Minuman", "civilian": "Ayam Geprek", "undercover": "Ayam Penyet" },
+    { "id": "pair_020", "category": "Makanan & Minuman", "civilian": "Nasi Padang", "undercover": "Nasi Uduk" },
+    { "id": "pair_021", "category": "Makanan & Minuman", "civilian": "Rawon", "undercover": "Konro" },
+    { "id": "pair_022", "category": "Makanan & Minuman", "civilian": "Sop Buntut", "undercover": "Sop Iga" },
+    { "id": "pair_023", "category": "Makanan & Minuman", "civilian": "Seblak", "undercover": "Cilok" },
+    { "id": "pair_024", "category": "Makanan & Minuman", "civilian": "Batagor", "undercover": "Siomay" },
+    { "id": "pair_025", "category": "Makanan & Minuman", "civilian": "Lontong Sayur", "undercover": "Ketupat Sayur" },
+    { "id": "pair_026", "category": "Makanan & Minuman", "civilian": "Serabi", "undercover": "Apem" },
+    { "id": "pair_027", "category": "Makanan & Minuman", "civilian": "Klepon", "undercover": "Onde-Onde" },
+    { "id": "pair_028", "category": "Makanan & Minuman", "civilian": "Es Campur", "undercover": "Es Teler" },
+    { "id": "pair_029", "category": "Makanan & Minuman", "civilian": "Es Doger", "undercover": "Es Cendol" },
+    { "id": "pair_030", "category": "Makanan & Minuman", "civilian": "Jus Alpukat", "undercover": "Jus Mangga" },
+    { "id": "pair_031", "category": "Makanan & Minuman", "civilian": "Teh Tarik", "undercover": "Thai Tea" },
+    { "id": "pair_032", "category": "Makanan & Minuman", "civilian": "Matcha Latte", "undercover": "Green Tea Latte" },
+    { "id": "pair_033", "category": "Makanan & Minuman", "civilian": "Susu Jahe", "undercover": "Wedang Uwuh" },
+    { "id": "pair_034", "category": "Makanan & Minuman", "civilian": "Donat", "undercover": "Bomboloni" },
+    { "id": "pair_035", "category": "Makanan & Minuman", "civilian": "Brownies", "undercover": "Bolu Cokelat" },
+    { "id": "pair_036", "category": "Makanan & Minuman", "civilian": "Pisang Goreng", "undercover": "Pisang Molen" },
+    { "id": "pair_037", "category": "Makanan & Minuman", "civilian": "Keripik Singkong", "undercover": "Keripik Kentang" },
+    { "id": "pair_038", "category": "Makanan & Minuman", "civilian": "Sosis Bakar", "undercover": "Bakso Bakar" },
+    { "id": "pair_039", "category": "Makanan & Minuman", "civilian": "Pizza", "undercover": "Martabak Telur" },
+    { "id": "pair_040", "category": "Tempat Populer", "civilian": "Pantai", "undercover": "Danau" },
+    { "id": "pair_041", "category": "Tempat Populer", "civilian": "Gunung", "undercover": "Bukit" },
+    { "id": "pair_042", "category": "Tempat Populer", "civilian": "Mall", "undercover": "Pasar Tradisional" },
+    { "id": "pair_043", "category": "Tempat Populer", "civilian": "Perpustakaan", "undercover": "Toko Buku" },
+    { "id": "pair_044", "category": "Tempat Populer", "civilian": "Museum", "undercover": "Galeri Seni" },
+    { "id": "pair_045", "category": "Tempat Populer", "civilian": "Bandara", "undercover": "Stasiun" },
+    { "id": "pair_046", "category": "Tempat Populer", "civilian": "Terminal", "undercover": "Halte" },
+    { "id": "pair_047", "category": "Tempat Populer", "civilian": "Hotel", "undercover": "Guest House" },
+    { "id": "pair_048", "category": "Tempat Populer", "civilian": "Rumah Sakit", "undercover": "Klinik" },
+    { "id": "pair_049", "category": "Tempat Populer", "civilian": "Sekolah", "undercover": "Kampus" },
+    { "id": "pair_050", "category": "Tempat Populer", "civilian": "Bioskop", "undercover": "Teater" },
+    { "id": "pair_051", "category": "Tempat Populer", "civilian": "Kolam Renang", "undercover": "Waterpark" },
+    { "id": "pair_052", "category": "Tempat Populer", "civilian": "Kebun Binatang", "undercover": "Taman Safari" },
+    { "id": "pair_053", "category": "Tempat Populer", "civilian": "Taman Kota", "undercover": "Hutan Kota" },
+    { "id": "pair_054", "category": "Tempat Populer", "civilian": "Studio Musik", "undercover": "Ruang Karaoke" },
+    { "id": "pair_055", "category": "Tempat Populer", "civilian": "Lapangan Basket", "undercover": "Lapangan Futsal" },
+    { "id": "pair_056", "category": "Tempat Populer", "civilian": "SPBU", "undercover": "SPKLU" },
+    { "id": "pair_057", "category": "Tempat Populer", "civilian": "Minimarket", "undercover": "Supermarket" },
+    { "id": "pair_058", "category": "Tempat Populer", "civilian": "Restoran", "undercover": "Rumah Makan" },
+    { "id": "pair_059", "category": "Tempat Populer", "civilian": "Kantor Pos", "undercover": "Ekspedisi" },
+    { "id": "pair_060", "category": "Profesi & Hobi", "civilian": "Dokter", "undercover": "Perawat" },
+    { "id": "pair_061", "category": "Profesi & Hobi", "civilian": "Guru", "undercover": "Dosen" },
+    { "id": "pair_062", "category": "Profesi & Hobi", "civilian": "Polisi", "undercover": "Satpam" },
+    { "id": "pair_063", "category": "Profesi & Hobi", "civilian": "Pilot", "undercover": "Pramugari" },
+    { "id": "pair_064", "category": "Profesi & Hobi", "civilian": "Koki", "undercover": "Juru Roti" },
+    { "id": "pair_065", "category": "Profesi & Hobi", "civilian": "Programmer", "undercover": "Desainer UI" },
+    { "id": "pair_066", "category": "Profesi & Hobi", "civilian": "Penulis", "undercover": "Editor" },
+    { "id": "pair_067", "category": "Profesi & Hobi", "civilian": "Penyanyi", "undercover": "Musisi" },
+    { "id": "pair_068", "category": "Profesi & Hobi", "civilian": "Aktor", "undercover": "Presenter" },
+    { "id": "pair_069", "category": "Profesi & Hobi", "civilian": "Arsitek", "undercover": "Insinyur Sipil" },
+    { "id": "pair_070", "category": "Profesi & Hobi", "civilian": "Petani", "undercover": "Peternak" },
+    { "id": "pair_071", "category": "Profesi & Hobi", "civilian": "Nelayan", "undercover": "Penyelam" },
+    { "id": "pair_072", "category": "Profesi & Hobi", "civilian": "Pelukis", "undercover": "Ilustrator" },
+    { "id": "pair_073", "category": "Profesi & Hobi", "civilian": "YouTuber", "undercover": "Streamer" },
+    { "id": "pair_074", "category": "Profesi & Hobi", "civilian": "Pemain Sepak Bola", "undercover": "Wasit" },
+    { "id": "pair_075", "category": "Profesi & Hobi", "civilian": "Pebulu Tangkis", "undercover": "Petenis" },
+    { "id": "pair_076", "category": "Profesi & Hobi", "civilian": "Fotografi", "undercover": "Videografi" },
+    { "id": "pair_077", "category": "Profesi & Hobi", "civilian": "Memancing", "undercover": "Berburu" },
+    { "id": "pair_078", "category": "Profesi & Hobi", "civilian": "Berkemah", "undercover": "Mendaki" },
+    { "id": "pair_079", "category": "Profesi & Hobi", "civilian": "Merajut", "undercover": "Menjahit" },
+    { "id": "pair_080", "category": "Benda Sehari-hari", "civilian": "Laptop", "undercover": "Tablet" },
+    { "id": "pair_081", "category": "Benda Sehari-hari", "civilian": "Ponsel", "undercover": "Smartwatch" },
+    { "id": "pair_082", "category": "Benda Sehari-hari", "civilian": "Televisi", "undercover": "Monitor" },
+    { "id": "pair_083", "category": "Benda Sehari-hari", "civilian": "Kulkas", "undercover": "Freezer" },
+    { "id": "pair_084", "category": "Benda Sehari-hari", "civilian": "Kipas Angin", "undercover": "AC" },
+    { "id": "pair_085", "category": "Benda Sehari-hari", "civilian": "Kompor Gas", "undercover": "Kompor Listrik" },
+    { "id": "pair_086", "category": "Benda Sehari-hari", "civilian": "Panci", "undercover": "Wajan" },
+    { "id": "pair_087", "category": "Benda Sehari-hari", "civilian": "Sendok", "undercover": "Garpu" },
+    { "id": "pair_088", "category": "Benda Sehari-hari", "civilian": "Gelas", "undercover": "Cangkir" },
+    { "id": "pair_089", "category": "Benda Sehari-hari", "civilian": "Kasur", "undercover": "Sofa" },
+    { "id": "pair_090", "category": "Benda Sehari-hari", "civilian": "Bantal", "undercover": "Guling" },
+    { "id": "pair_091", "category": "Benda Sehari-hari", "civilian": "Sapu", "undercover": "Pel" },
+    { "id": "pair_092", "category": "Benda Sehari-hari", "civilian": "Ember", "undercover": "Baskom" },
+    { "id": "pair_093", "category": "Benda Sehari-hari", "civilian": "Payung", "undercover": "Jas Hujan" },
+    { "id": "pair_094", "category": "Benda Sehari-hari", "civilian": "Koper", "undercover": "Ransel" },
+    { "id": "pair_095", "category": "Benda Sehari-hari", "civilian": "Dompet", "undercover": "Tempat Kartu" },
+    { "id": "pair_096", "category": "Benda Sehari-hari", "civilian": "Kacamata", "undercover": "Lensa Kontak" },
+    { "id": "pair_097", "category": "Benda Sehari-hari", "civilian": "Jam Dinding", "undercover": "Jam Tangan" },
+    { "id": "pair_098", "category": "Benda Sehari-hari", "civilian": "Printer", "undercover": "Scanner" },
+    { "id": "pair_099", "category": "Benda Sehari-hari", "civilian": "Mouse", "undercover": "Touchpad" },
+    { "id": "pair_100", "category": "Hewan & Alam", "civilian": "Kucing", "undercover": "Anjing" },
+    { "id": "pair_101", "category": "Hewan & Alam", "civilian": "Kelinci", "undercover": "Hamster" },
+    { "id": "pair_102", "category": "Hewan & Alam", "civilian": "Kupu-kupu", "undercover": "Lebah" },
+    { "id": "pair_103", "category": "Hewan & Alam", "civilian": "Buaya", "undercover": "Komodo" },
+    { "id": "pair_104", "category": "Hewan & Alam", "civilian": "Singa", "undercover": "Macan" },
+    { "id": "pair_105", "category": "Hewan & Alam", "civilian": "Gajah", "undercover": "Badak" },
+    { "id": "pair_106", "category": "Hewan & Alam", "civilian": "Paus", "undercover": "Lumba-lumba" },
+    { "id": "pair_107", "category": "Hewan & Alam", "civilian": "Elang", "undercover": "Burung Hantu" },
+    { "id": "pair_108", "category": "Hewan & Alam", "civilian": "Katak", "undercover": "Kodok" },
+    { "id": "pair_109", "category": "Hewan & Alam", "civilian": "Kura-kura", "undercover": "Penyu" },
+    { "id": "pair_110", "category": "Hewan & Alam", "civilian": "Padi", "undercover": "Jagung" },
+    { "id": "pair_111", "category": "Hewan & Alam", "civilian": "Mawar", "undercover": "Melati" },
+    { "id": "pair_112", "category": "Hewan & Alam", "civilian": "Kelapa", "undercover": "Pinang" },
+    { "id": "pair_113", "category": "Hewan & Alam", "civilian": "Hujan", "undercover": "Gerimis" },
+    { "id": "pair_114", "category": "Hewan & Alam", "civilian": "Petir", "undercover": "Kilat" },
+    { "id": "pair_115", "category": "Hewan & Alam", "civilian": "Sungai", "undercover": "Selokan" },
+    { "id": "pair_116", "category": "Transportasi & Teknologi", "civilian": "Sepeda", "undercover": "Skuter" },
+    { "id": "pair_117", "category": "Transportasi & Teknologi", "civilian": "Mobil", "undercover": "Truk" },
+    { "id": "pair_118", "category": "Transportasi & Teknologi", "civilian": "Bus", "undercover": "Angkot" },
+    { "id": "pair_119", "category": "Transportasi & Teknologi", "civilian": "Kereta", "undercover": "KRL" },
+    { "id": "pair_120", "category": "Transportasi & Teknologi", "civilian": "Kapal", "undercover": "Feri" },
+    { "id": "pair_121", "category": "Transportasi & Teknologi", "civilian": "Helikopter", "undercover": "Drone" },
+    { "id": "pair_122", "category": "Transportasi & Teknologi", "civilian": "Motor Bebek", "undercover": "Motor Matic" },
+    { "id": "pair_123", "category": "Transportasi & Teknologi", "civilian": "Mobil Listrik", "undercover": "Mobil Hybrid" },
+    { "id": "pair_124", "category": "Transportasi & Teknologi", "civilian": "Keyboard", "undercover": "Piano Digital" },
+    { "id": "pair_125", "category": "Transportasi & Teknologi", "civilian": "Headphone", "undercover": "Earphone" },
+    { "id": "pair_126", "category": "Transportasi & Teknologi", "civilian": "Wi-Fi", "undercover": "Bluetooth" },
+    { "id": "pair_127", "category": "Transportasi & Teknologi", "civilian": "Website", "undercover": "Aplikasi" },
+    { "id": "pair_128", "category": "Transportasi & Teknologi", "civilian": "Password", "undercover": "PIN" },
+    { "id": "pair_129", "category": "Transportasi & Teknologi", "civilian": "Kamera DSLR", "undercover": "Kamera Mirrorless" },
+    { "id": "pair_130", "category": "Transportasi & Teknologi", "civilian": "Flashdisk", "undercover": "Hard Disk Eksternal" },
+    { "id": "pair_131", "category": "Transportasi & Teknologi", "civilian": "Proyektor", "undercover": "Layar LED" },
+    { "id": "pair_132", "category": "Olahraga & Hiburan", "civilian": "Sepak Bola", "undercover": "Futsal" },
+    { "id": "pair_133", "category": "Olahraga & Hiburan", "civilian": "Basket", "undercover": "Bola Voli" },
+    { "id": "pair_134", "category": "Olahraga & Hiburan", "civilian": "Tenis", "undercover": "Badminton" },
+    { "id": "pair_135", "category": "Olahraga & Hiburan", "civilian": "Renang", "undercover": "Polo Air" },
+    { "id": "pair_136", "category": "Olahraga & Hiburan", "civilian": "Catur", "undercover": "Halma" },
+    { "id": "pair_137", "category": "Olahraga & Hiburan", "civilian": "Monopoli", "undercover": "Ular Tangga" },
+    { "id": "pair_138", "category": "Olahraga & Hiburan", "civilian": "Kartu Remi", "undercover": "UNO" },
+    { "id": "pair_139", "category": "Olahraga & Hiburan", "civilian": "Konser", "undercover": "Festival" },
+    { "id": "pair_140", "category": "Olahraga & Hiburan", "civilian": "Film", "undercover": "Serial" },
+    { "id": "pair_141", "category": "Olahraga & Hiburan", "civilian": "Komedi", "undercover": "Stand-up Comedy" },
+    { "id": "pair_142", "category": "Olahraga & Hiburan", "civilian": "Sulap", "undercover": "Ilusi" },
+    { "id": "pair_143", "category": "Olahraga & Hiburan", "civilian": "Bermain Gitar", "undercover": "Bermain Ukulele" },
+    { "id": "pair_144", "category": "Olahraga & Hiburan", "civilian": "Bersepeda", "undercover": "Skateboard" },
+    { "id": "pair_145", "category": "Olahraga & Hiburan", "civilian": "Tinju", "undercover": "Kickboxing" },
+    { "id": "pair_146", "category": "Olahraga & Hiburan", "civilian": "Lari", "undercover": "Jalan Cepat" },
+    { "id": "pair_147", "category": "Pendidikan & Kehidupan", "civilian": "Ujian", "undercover": "Kuis" },
+    { "id": "pair_148", "category": "Pendidikan & Kehidupan", "civilian": "Tugas", "undercover": "Proyek" },
+    { "id": "pair_149", "category": "Pendidikan & Kehidupan", "civilian": "Rapat", "undercover": "Presentasi" },
+    { "id": "pair_150", "category": "Pendidikan & Kehidupan", "civilian": "Beasiswa", "undercover": "Bantuan Pendidikan" },
+    { "id": "pair_151", "category": "Pendidikan & Kehidupan", "civilian": "Asrama", "undercover": "Kos" },
+    { "id": "pair_152", "category": "Pendidikan & Kehidupan", "civilian": "Wisuda", "undercover": "Perpisahan" },
+    { "id": "pair_153", "category": "Pendidikan & Kehidupan", "civilian": "Liburan", "undercover": "Cuti" },
+    { "id": "pair_154", "category": "Pendidikan & Kehidupan", "civilian": "Pernikahan", "undercover": "Pertunangan" },
+    { "id": "pair_155", "category": "Pendidikan & Kehidupan", "civilian": "Ulang Tahun", "undercover": "Hari Jadi" },
+    { "id": "pair_156", "category": "Pendidikan & Kehidupan", "civilian": "Belanja", "undercover": "Berburu Diskon" }
+  ]
+}
+</file>
+
+<file path="src/game/engine.js">
+import { Role, RoundPhase, VoteOutcome } from "./types.js";
+
+function shuffle(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function normalizeSettings(raw = {}, fallback = {}) {
+  const rawPlayerCount = Number(
+    raw.playerCount ?? fallback.playerCount ?? 4,
+  );
+  const playerCount = clamp(
+    Number.isFinite(rawPlayerCount) ? Math.trunc(rawPlayerCount) : 4,
+    3,
+    12,
+  );
+
+  const maxInfiltrators = playerCount - 1;
+  const rawUndercover = Number(
+    raw.undercoverCount ?? fallback.undercoverCount ?? 1,
+  );
+  const undercoverCount = clamp(
+    Number.isFinite(rawUndercover) ? Math.trunc(rawUndercover) : 1,
+    1,
+    maxInfiltrators,
+  );
+
+  const rawMrWhite = Number(raw.mrWhiteCount ?? fallback.mrWhiteCount ?? 1);
+  let mrWhiteCount = clamp(
+    Number.isFinite(rawMrWhite) ? Math.trunc(rawMrWhite) : 1,
+    0,
+    3,
+  );
+  if (undercoverCount + mrWhiteCount > maxInfiltrators) {
+    mrWhiteCount = clamp(maxInfiltrators - undercoverCount, 0, 3);
+  }
+
+  const rawCategory =
+    typeof raw.category === "string"
+      ? raw.category
+      : typeof raw.selectedCategory === "string"
+        ? raw.selectedCategory
+        : fallback.category || fallback.selectedCategory || "Makanan & Minuman";
+  const category = rawCategory.trim() || "Makanan & Minuman";
+
+  const useTimer =
+    typeof raw.useTimer === "boolean"
+      ? raw.useTimer
+      : typeof fallback.useTimer === "boolean"
+        ? fallback.useTimer
+        : true;
+
+  const rawTimerSeconds = Number(
+    raw.timerSeconds ?? fallback.timerSeconds ?? 120,
+  );
+  const timerSeconds = clamp(
+    Number.isFinite(rawTimerSeconds) ? Math.trunc(rawTimerSeconds) : 120,
+    30,
+    600,
+  );
+
+  return {
+    playerCount,
+    undercoverCount,
+    mrWhiteCount,
+    category,
+    useTimer,
+    timerSeconds,
+  };
+}
+
+export function createDefaultConfig(overrides = {}) {
+  return normalizeSettings(overrides);
+}
+
+export function startRound(room, wordBank) {
+  const cfg = room.config;
+  const activePlayers = room.players.filter((p) => p.isConnected);
+
+  if (activePlayers.length < 3) {
+    return {
+      ok: false,
+      error: "Minimal 3 pemain yang terhubung untuk memulai permainan.",
+    };
+  }
+
+  if (activePlayers.length !== cfg.playerCount) {
+    return {
+      ok: false,
+      error: `Ronde membutuhkan tepat ${cfg.playerCount} pemain yang terhubung.`,
+    };
+  }
+
+  const pair = wordBank.pickPair(cfg.category, room.usedPairIds);
+  if (!pair) {
+    return { ok: false, error: "Bank kata kosong." };
+  }
+
+  const mrWhiteTotal = clamp(cfg.mrWhiteCount, 0, Math.max(0, activePlayers.length - 2));
+  const maxUndercover = Math.max(0, activePlayers.length - mrWhiteTotal - 1);
+  const undercoverTotal = clamp(cfg.undercoverCount, 1, maxUndercover);
+
+  const roles = [];
+  for (let i = 0; i < undercoverTotal; i += 1) roles.push(Role.UNDERCOVER);
+  for (let i = 0; i < mrWhiteTotal; i += 1) roles.push(Role.MR_WHITE);
+  while (roles.length < activePlayers.length) roles.push(Role.CIVILIAN);
+
+  const assigned = shuffle(roles);
+  const roleMap = new Map();
+  activePlayers.forEach((p, idx) => {
+    const role = assigned[idx];
+    const secretWord =
+      role === Role.CIVILIAN
+        ? pair.civilian
+        : role === Role.UNDERCOVER
+          ? pair.undercover
+          : null;
+    roleMap.set(p.id, { role, secretWord });
+  });
+
+  room.players = room.players.map((p) => {
+    const info = roleMap.get(p.id);
+    return {
+      ...p,
+      role: info ? info.role : null,
+      secretWord: info ? info.secretWord : null,
+      isAlive: Boolean(info),
+    };
+  });
+
+  room.roundNumber = 1;
+  room.activeWordPair = pair;
+  room.usedPairIds = [...room.usedPairIds, pair.id];
+  room.phaseAcks = [];
+  room.votes = {};
+  room.revealedVotes = {};
+  room.lastVoteResult = null;
+  room.lastEliminatedPlayerId = null;
+  room.pendingMrWhitePlayerId = null;
+  room.winner = null;
+  room.phase = RoundPhase.REVEAL;
+  room.phaseEndsAt = null;
+  room.updatedAt = Date.now();
+
+  return { ok: true };
+}
+
+// Matches Flutter's ClassicModeRule.evaluateWinner exactly.
+export function evaluateWinner(room) {
+  const alive = room.players.filter((p) => p.isAlive);
+  const aliveCivilians = alive.filter((p) => p.role === Role.CIVILIAN).length;
+  const aliveUndercovers = alive.filter(
+    (p) => p.role === Role.UNDERCOVER,
+  ).length;
+  const aliveMrWhites = alive.filter((p) => p.role === Role.MR_WHITE).length;
+
+  if (aliveUndercovers === 0 && aliveMrWhites === 0) {
+    return Role.CIVILIAN;
+  }
+  if (aliveUndercovers >= aliveCivilians && aliveUndercovers > 0) {
+    return Role.UNDERCOVER;
+  }
+  return null;
+}
+
+export function tallyVotes(room) {
+  const alivePlayers = room.players.filter((p) => p.isAlive);
+  const aliveIds = new Set(alivePlayers.map((p) => p.id));
+  const tally = Object.fromEntries(alivePlayers.map((p) => [p.id, 0]));
+
+  for (const [voterId, targetId] of Object.entries(room.votes)) {
+    if (aliveIds.has(voterId) && aliveIds.has(targetId)) {
+      tally[targetId] = (tally[targetId] ?? 0) + 1;
+    }
+  }
+
+  const submittedSnapshot = { ...room.votes };
+  room.votes = {};
+  room.revealedVotes = submittedSnapshot;
+
+  const counts = Object.values(tally);
+  const maxVotes = counts.length === 0 ? 0 : Math.max(...counts);
+
+  if (maxVotes === 0) {
+    room.lastVoteResult = {
+      outcome: VoteOutcome.TIE_SKIP,
+      targetPlayerId: null,
+      tiedPlayerIds: [],
+      tally,
+    };
+    room.lastEliminatedPlayerId = null;
+    room.pendingMrWhitePlayerId = null;
+    room.roundNumber += 1;
+    room.phase = RoundPhase.DISCUSSION;
+    room.phaseEndsAt = room.config.useTimer
+      ? Date.now() + room.config.timerSeconds * 1000
+      : null;
+    room.updatedAt = Date.now();
+    return { nextPhase: RoundPhase.DISCUSSION, outcome: VoteOutcome.TIE_SKIP };
+  }
+
+  const topIds = Object.entries(tally)
+    .filter(([, count]) => count === maxVotes)
+    .map(([id]) => id);
+
+  if (topIds.length > 1) {
+    room.lastVoteResult = {
+      outcome: VoteOutcome.TIE_SKIP,
+      targetPlayerId: null,
+      tiedPlayerIds: topIds,
+      tally,
+    };
+    room.lastEliminatedPlayerId = null;
+    room.pendingMrWhitePlayerId = null;
+    room.roundNumber += 1;
+    room.phase = RoundPhase.DISCUSSION;
+    room.phaseEndsAt = room.config.useTimer
+      ? Date.now() + room.config.timerSeconds * 1000
+      : null;
+    room.updatedAt = Date.now();
+    return { nextPhase: RoundPhase.DISCUSSION, outcome: VoteOutcome.TIE_SKIP };
+  }
+
+  const targetId = topIds[0];
+  const target = room.players.find((p) => p.id === targetId);
+  if (target) {
+    target.isAlive = false;
+    room.lastEliminatedPlayerId = target.id;
+  }
+
+  const requiresMrWhiteGuess = target?.role === Role.MR_WHITE;
+  room.pendingMrWhitePlayerId = requiresMrWhiteGuess ? target.id : null;
+  room.winner = requiresMrWhiteGuess ? null : evaluateWinner(room);
+
+  room.lastVoteResult = {
+    outcome: VoteOutcome.ELIMINATED,
+    targetPlayerId: targetId,
+    tiedPlayerIds: [],
+    tally,
+  };
+  room.phase = RoundPhase.ELIMINATION_REVEAL;
+  room.phaseEndsAt = null;
+  room.updatedAt = Date.now();
+
+  return {
+    nextPhase: RoundPhase.ELIMINATION_REVEAL,
+    outcome: VoteOutcome.ELIMINATED,
+    eliminatedPlayer: target ?? null,
+    requiresMrWhiteGuess,
+    winner: room.winner,
+  };
+}
+
+export function completeEliminationReveal(room) {
+  if (room.phase !== RoundPhase.ELIMINATION_REVEAL) return false;
+
+  if (room.pendingMrWhitePlayerId) {
+    room.phase = RoundPhase.MR_WHITE_GUESS;
+    room.phaseEndsAt = null;
+    room.updatedAt = Date.now();
+    return true;
+  }
+
+  if (room.winner) {
+    room.phase = RoundPhase.GAME_OVER;
+    room.phaseEndsAt = null;
+    room.updatedAt = Date.now();
+    return true;
+  }
+
+  room.roundNumber += 1;
+  room.phase = RoundPhase.DISCUSSION;
+  room.phaseEndsAt = room.config.useTimer
+    ? Date.now() + room.config.timerSeconds * 1000
+    : null;
+  room.updatedAt = Date.now();
+  return true;
+}
+
+export function resolveMrWhiteGuess(room, guess) {
+  const cleanGuess =
+    typeof guess === "string" ? guess.trim().toLowerCase() : "";
+  const civilianWord = (room.activeWordPair?.civilian || "")
+    .trim()
+    .toLowerCase();
+
+  room.pendingMrWhitePlayerId = null;
+
+  if (cleanGuess && civilianWord && cleanGuess === civilianWord) {
+    room.winner = Role.MR_WHITE;
+    room.phase = RoundPhase.GAME_OVER;
+    room.phaseEndsAt = null;
+    room.updatedAt = Date.now();
+    return { isCorrect: true, winner: Role.MR_WHITE };
+  }
+
+  const winner = evaluateWinner(room);
+  room.winner = winner;
+  if (winner) {
+    room.phase = RoundPhase.GAME_OVER;
+    room.phaseEndsAt = null;
+  } else {
+    room.roundNumber += 1;
+    room.votes = {};
+    room.phase = RoundPhase.DISCUSSION;
+    room.phaseEndsAt = room.config.useTimer
+      ? Date.now() + room.config.timerSeconds * 1000
+      : null;
+  }
+  room.updatedAt = Date.now();
+  return { isCorrect: false, winner };
+}
+</file>
+
+<file path="src/game/roomManager.js">
+import crypto from "node:crypto";
+import { RoundPhase } from "./types.js";
+import { createDefaultConfig } from "./engine.js";
+
+function makeRoomCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+  for (let i = 0; i < 6; i += 1) {
+    code += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return code;
+}
+
+function sanitizeAvatarColor(value) {
+  return Number.isInteger(value) ? value : null;
+}
+
+function sanitizeEmoji(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, 16) : null;
+}
+
+export class RoomManager {
+  constructor({ ttlMs, hostMigrationMs, eliminationRevealMs = 3_500 }) {
+    this.ttlMs = ttlMs;
+    this.hostMigrationMs = hostMigrationMs;
+    this.eliminationRevealMs = eliminationRevealMs;
+    this.rooms = new Map();
+    this.cleanupTimer = null;
+    this.hostTimers = new Map();
+    this.phaseTimers = new Map();
+  }
+
+  bumpVersion(room) {
+    room.version += 1;
+    room.updatedAt = Date.now();
+    return room.version;
+  }
+
+  createRoom({
+    hostName,
+    avatarEmoji = null,
+    avatarColorValue = null,
+    socketId,
+    config = {},
+  }) {
+    let code = makeRoomCode();
+    while (this.rooms.has(code)) code = makeRoomCode();
+
+    const hostId = crypto.randomUUID();
+    const reconnectToken = crypto.randomUUID();
+    const now = Date.now();
+
+    const room = {
+      code,
+      hostId,
+      phase: RoundPhase.LOBBY,
+      roundNumber: 1,
+      version: 1,
+      config: createDefaultConfig(config),
+      players: [
+        {
+          id: hostId,
+          reconnectToken,
+          name: (hostName || "Host").trim().slice(0, 24),
+          avatarEmoji: sanitizeEmoji(avatarEmoji),
+          avatarColorValue: sanitizeAvatarColor(avatarColorValue),
+          socketId,
+          isConnected: true,
+          isAlive: true,
+          role: null,
+          secretWord: null,
+        },
+      ],
+      activeWordPair: null,
+      usedPairIds: [],
+      phaseAcks: [],
+      votes: {},
+      revealedVotes: {},
+      lastVoteResult: null,
+      lastEliminatedPlayerId: null,
+      pendingMrWhitePlayerId: null,
+      winner: null,
+      phaseEndsAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.rooms.set(code, room);
+    return { room, playerId: hostId, reconnectToken };
+  }
+
+  getRoom(code) {
+    return (
+      this.rooms.get(
+        String(code || "")
+          .trim()
+          .toUpperCase(),
+      ) || null
+    );
+  }
+
+  joinRoom(
+    code,
+    { name, avatarEmoji = null, avatarColorValue = null, socketId },
+  ) {
+    const room = this.getRoom(code);
+    if (!room) return { ok: false, error: "Room tidak ditemukan." };
+
+    if (room.phase !== RoundPhase.LOBBY) {
+      return { ok: false, error: "Room sudah memulai permainan." };
+    }
+    if (room.players.length >= room.config.playerCount) {
+      return { ok: false, error: "Room sudah penuh." };
+    }
+
+    const cleanName = (name || "Player").trim().slice(0, 24);
+    const duplicate = room.players.some(
+      (p) => p.name.trim().toLowerCase() === cleanName.toLowerCase(),
+    );
+    if (duplicate) {
+      return {
+        ok: false,
+        error: `Nama "${cleanName}" sudah dipakai pemain di room ini.`,
+      };
+    }
+
+    const playerId = crypto.randomUUID();
+    const reconnectToken = crypto.randomUUID();
+    room.players.push({
+      id: playerId,
+      reconnectToken,
+      name: cleanName,
+      avatarEmoji: sanitizeEmoji(avatarEmoji),
+      avatarColorValue: sanitizeAvatarColor(avatarColorValue),
+      socketId,
+      isConnected: true,
+      isAlive: true,
+      role: null,
+      secretWord: null,
+    });
+    this.bumpVersion(room);
+
+    return { ok: true, room, playerId, reconnectToken };
+  }
+
+  reconnectPlayer(code, { playerId, reconnectToken, socketId }) {
+    const room = this.getRoom(code);
+    if (!room) return { ok: false, error: "Room tidak ditemukan." };
+
+    if (!playerId || !reconnectToken) {
+      return { ok: false, error: "Kredensial reconnect tidak lengkap." };
+    }
+
+    const existing = room.players.find(
+      (p) => p.id === playerId && p.reconnectToken === reconnectToken,
+    );
+    if (!existing) {
+      return {
+        ok: false,
+        error: "Sesi pemain tidak valid atau sudah berakhir.",
+      };
+    }
+
+    const previousSocketId = existing.socketId;
+    existing.socketId = socketId;
+    existing.isConnected = true;
+    this.clearHostMigration(room.code, existing.id);
+    this.bumpVersion(room);
+
+    return { ok: true, room, player: existing, previousSocketId };
+  }
+
+  removePlayer(roomCode, playerId) {
+    const room = this.getRoom(roomCode);
+    if (!room) return null;
+
+    this.clearHostMigration(room.code, playerId);
+    room.players = room.players.filter((player) => player.id !== playerId);
+
+    if (room.players.length === 0) {
+      this.clearRoomTimers(room.code);
+      this.rooms.delete(room.code);
+      return null;
+    }
+
+    if (room.hostId === playerId) {
+      room.hostId =
+        room.players.find((player) => player.isConnected)?.id ||
+        room.players[0].id;
+    }
+
+    delete room.votes[playerId];
+    room.phaseAcks = room.phaseAcks.filter((id) => id !== playerId);
+    this.bumpVersion(room);
+    return room;
+  }
+
+  schedulePhaseTimeout(roomCode, delayMs, callback) {
+    this.clearPhaseTimeout(roomCode);
+    const timer = setTimeout(() => {
+      this.phaseTimers.delete(roomCode);
+      const room = this.getRoom(roomCode);
+      if (!room) return;
+      callback(room);
+    }, delayMs);
+    timer.unref?.();
+    this.phaseTimers.set(roomCode, timer);
+  }
+
+  clearPhaseTimeout(roomCode) {
+    const timer = this.phaseTimers.get(roomCode);
+    if (timer) {
+      clearTimeout(timer);
+      this.phaseTimers.delete(roomCode);
+    }
+  }
+
+  scheduleHostMigration(roomCode, disconnectedPlayerId, onMigrated) {
+    const room = this.getRoom(roomCode);
+    if (!room || room.hostId !== disconnectedPlayerId) return;
+
+    const key = `${roomCode}:${disconnectedPlayerId}`;
+    this.clearHostMigration(roomCode, disconnectedPlayerId);
+
+    const timer = setTimeout(() => {
+      this.hostTimers.delete(key);
+      const current = this.getRoom(roomCode);
+      if (!current) return;
+      const oldHost = current.players.find(
+        (p) => p.id === disconnectedPlayerId,
+      );
+      if (oldHost?.isConnected) return;
+
+      const candidate = current.players.find((p) => p.isConnected);
+      if (!candidate) return;
+
+      current.hostId = candidate.id;
+      this.bumpVersion(current);
+      onMigrated?.(current);
+    }, this.hostMigrationMs);
+    timer.unref?.();
+
+    this.hostTimers.set(key, timer);
+  }
+
+  clearHostMigration(roomCode, playerId) {
+    const key = `${roomCode}:${playerId}`;
+    const timer = this.hostTimers.get(key);
+    if (timer) {
+      clearTimeout(timer);
+      this.hostTimers.delete(key);
+    }
+  }
+
+  clearRoomTimers(roomCode) {
+    this.clearPhaseTimeout(roomCode);
+    const prefix = `${roomCode}:`;
+    for (const [key, timer] of this.hostTimers.entries()) {
+      if (key.startsWith(prefix)) {
+        clearTimeout(timer);
+        this.hostTimers.delete(key);
+      }
+    }
+  }
+
+  // Matches Flutter's RoomSnapshotDto JSON contract exactly (no secret roles/words leaked).
+  projectRoomSnapshot(room) {
+    const showVotes =
+      room.phase === RoundPhase.ELIMINATION_REVEAL ||
+      room.phase === RoundPhase.MR_WHITE_GUESS ||
+      room.phase === RoundPhase.GAME_OVER;
+
+    return {
+      roomCode: room.code,
+      version: room.version,
+      phase: room.phase,
+      roundNumber: Math.max(1, room.roundNumber),
+      hostId: room.hostId,
+      settings: {
+        playerCount: room.config.playerCount,
+        undercoverCount: room.config.undercoverCount,
+        mrWhiteCount: room.config.mrWhiteCount,
+        category: room.config.category,
+        useTimer: room.config.useTimer,
+      },
+      players: room.players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        isAlive: p.isAlive,
+        isHost: p.id === room.hostId,
+        isConnected: p.isConnected,
+        avatarEmoji: p.avatarEmoji,
+        avatarColorValue: p.avatarColorValue,
+      })),
+      votes: showVotes ? { ...room.revealedVotes } : {},
+      submittedVoterIds: Object.keys(room.votes),
+      lastVoteResult: room.lastVoteResult
+        ? {
+            outcome: room.lastVoteResult.outcome,
+            targetPlayerId: room.lastVoteResult.targetPlayerId ?? null,
+            tiedPlayerIds: room.lastVoteResult.tiedPlayerIds ?? [],
+            tally: room.lastVoteResult.tally ?? {},
+          }
+        : null,
+      lastEliminatedPlayerId: room.lastEliminatedPlayerId,
+      pendingMrWhitePlayerId: room.pendingMrWhitePlayerId,
+      winner: room.winner,
+      phaseEndsAtEpochMs: room.phaseEndsAt,
+    };
+  }
+
+  // Matches Flutter's PrivatePlayerSecret payload.
+  projectPrivateRole(room, player) {
+    return {
+      roomCode: room.code,
+      playerId: player.id,
+      role: player.role,
+      secretWord: player.secretWord,
+    };
+  }
+
+  startCleanupInterval() {
+    if (this.cleanupTimer) return;
+    this.cleanupTimer = setInterval(() => {
+      const now = Date.now();
+      for (const [code, room] of this.rooms.entries()) {
+        if (now - room.updatedAt > this.ttlMs) {
+          this.clearRoomTimers(code);
+          this.rooms.delete(code);
+        }
+      }
+    }, 60_000);
+    this.cleanupTimer.unref?.();
+  }
+}
+</file>
+
+<file path="src/game/types.js">
+export const RoundPhase = Object.freeze({
+  LOBBY: "lobby",
+  PLAYER_SETUP: "playerSetup",
+  REVEAL: "reveal",
+  DISCUSSION: "discussion",
+  VOTING: "voting",
+  ELIMINATION_REVEAL: "eliminationReveal",
+  MR_WHITE_GUESS: "mrWhiteGuess",
+  GAME_OVER: "gameOver",
+});
+
+export const VoteOutcome = Object.freeze({
+  ELIMINATED: "eliminated",
+  TIE_SKIP: "tieSkip",
+  TIE_REVOTE: "tieRevote",
+});
+
+export const Role = Object.freeze({
+  CIVILIAN: "civilian",
+  UNDERCOVER: "undercover",
+  MR_WHITE: "mrWhite",
+});
+</file>
+
+<file path="src/game/wordBank.js">
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_WORDS_PATH = path.resolve(__dirname, "../data/classic_id.json");
+
+function normalizePair(item, fallbackCategory = "Umum") {
+  if (!item || typeof item !== "object") return null;
+  const civilian = String(item.civilian ?? "").trim();
+  const undercover = String(item.undercover ?? "").trim();
+  if (!civilian || !undercover) return null;
+
+  const category = String(item.category ?? fallbackCategory).trim() || "Umum";
+  const id = String(item.id ?? `${category}:${civilian}:${undercover}`).trim();
+  return { id, category, civilian, undercover };
+}
+
+export class WordBank {
+  constructor(filePath = DEFAULT_WORDS_PATH) {
+    const raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    this.byCategory = new Map();
+    this.pairs = [];
+
+    if (Array.isArray(raw?.pairs)) {
+      for (const item of raw.pairs) {
+        const pair = normalizePair(item);
+        if (!pair) continue;
+        this.pairs.push(pair);
+        if (!this.byCategory.has(pair.category)) {
+          this.byCategory.set(pair.category, []);
+        }
+        this.byCategory.get(pair.category).push(pair);
+      }
+    } else if (raw && typeof raw === "object") {
+      for (const [cat, list] of Object.entries(raw)) {
+        if (!Array.isArray(list)) continue;
+        for (const item of list) {
+          const pair = normalizePair(item, cat);
+          if (!pair) continue;
+          this.pairs.push(pair);
+          if (!this.byCategory.has(pair.category)) {
+            this.byCategory.set(pair.category, []);
+          }
+          this.byCategory.get(pair.category).push(pair);
+        }
+      }
+    }
+
+    if (this.pairs.length === 0) {
+      throw new Error(`WordBank kosong di ${filePath}`);
+    }
+  }
+
+  categories() {
+    return ["Semua", ...this.byCategory.keys()];
+  }
+
+  pickPair(category, usedPairIds = []) {
+    const trimmed = typeof category === "string" ? category.trim() : "";
+    const poolAll =
+      !trimmed || trimmed.toLowerCase() === "semua"
+        ? this.pairs
+        : (this.byCategory.get(trimmed) ?? this.pairs);
+
+    const used = new Set(usedPairIds);
+    const unused = poolAll.filter((item) => !used.has(item.id));
+    const pool = unused.length > 0 ? unused : poolAll;
+
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    return { ...chosen };
+  }
+}
+</file>
+
+<file path="src/sockets/registerHandlers.js">
+import { RoundPhase } from "../game/types.js";
+import {
+  completeEliminationReveal,
+  resolveMrWhiteGuess,
+  startRound,
+  tallyVotes,
+} from "../game/engine.js";
+
+function sanitizeText(value, maxLen = 24) {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, maxLen);
+}
+
+function normalizeRoomCode(value) {
+  return sanitizeText(value, 12).toUpperCase();
+}
+
+function emitRoomError(socket, message) {
+  socket.emit("room_error", { message });
+}
+
+function emitSnapshot(io, roomManager, room) {
+  const snapshot = roomManager.projectRoomSnapshot(room);
+  io.to(room.code).emit("room_snapshot", snapshot);
+}
+
+function emitPrivateRoleToPlayer(io, roomManager, room, player) {
+  if (!player.socketId || !player.isConnected || !player.role) return;
+  io.to(player.socketId).emit(
+    "private_role",
+    roomManager.projectPrivateRole(room, player),
+  );
+}
+
+function emitAllPrivateRoles(io, roomManager, room) {
+  for (const player of room.players) {
+    emitPrivateRoleToPlayer(io, roomManager, room, player);
+  }
+}
+
+function findBoundActor(roomManager, roomCode, playerId, socketId) {
+  if (!roomCode || !playerId) return { room: null, actor: null };
+  const room = roomManager.getRoom(roomCode);
+  if (!room) return { room: null, actor: null };
+  const actor = room.players.find(
+    (p) => p.id === playerId && p.socketId === socketId,
+  );
+  if (!actor) return { room, actor: null };
+  return { room, actor };
+}
+
+function scheduleEliminationAdvance(io, roomManager, room) {
+  roomManager.schedulePhaseTimeout(
+    room.code,
+    roomManager.eliminationRevealMs,
+    (currentRoom) => {
+      if (currentRoom.phase !== RoundPhase.ELIMINATION_REVEAL) return;
+      completeEliminationReveal(currentRoom);
+      roomManager.bumpVersion(currentRoom);
+      emitSnapshot(io, roomManager, currentRoom);
+    },
+  );
+}
+
+export function registerHandlers(io, socket, roomManager, wordBank) {
+  let boundRoomCode = null;
+  let boundPlayerId = null;
+
+  function bindSocketToPlayer(roomCode, playerId) {
+    if (boundRoomCode && boundRoomCode !== roomCode) {
+      socket.leave(boundRoomCode);
+    }
+    boundRoomCode = roomCode;
+    boundPlayerId = playerId;
+    socket.join(roomCode);
+  }
+
+  socket.on(
+    "create_room",
+    ({ name, avatarEmoji, avatarColorValue, settings } = {}, cb) => {
+      const cleanName = sanitizeText(name, 24) || "Host";
+      const safeSettings =
+        settings && typeof settings === "object" && !Array.isArray(settings)
+          ? settings
+          : {};
+
+      const { room, playerId, reconnectToken } = roomManager.createRoom({
+        hostName: cleanName,
+        avatarEmoji,
+        avatarColorValue,
+        socketId: socket.id,
+        config: safeSettings,
+      });
+
+      bindSocketToPlayer(room.code, playerId);
+
+      cb?.({
+        ok: true,
+        roomCode: room.code,
+        playerId,
+        reconnectToken,
+      });
+
+      emitSnapshot(io, roomManager, room);
+    },
+  );
+
+  socket.on(
+    "join_room",
+    ({ roomCode, name, avatarEmoji, avatarColorValue } = {}, cb) => {
+      const code = normalizeRoomCode(roomCode);
+      const cleanName = sanitizeText(name, 24) || "Player";
+
+      const res = roomManager.joinRoom(code, {
+        name: cleanName,
+        avatarEmoji,
+        avatarColorValue,
+        socketId: socket.id,
+      });
+
+      if (!res.ok) {
+        cb?.({ ok: false, message: res.error });
+        emitRoomError(socket, res.error);
+        return;
+      }
+
+      bindSocketToPlayer(res.room.code, res.playerId);
+
+      cb?.({
+        ok: true,
+        roomCode: res.room.code,
+        playerId: res.playerId,
+        reconnectToken: res.reconnectToken,
+      });
+
+      emitSnapshot(io, roomManager, res.room);
+    },
+  );
+
+  socket.on("reconnect_room", ({ roomCode, playerId, reconnectToken } = {}) => {
+    const code = normalizeRoomCode(roomCode);
+    const cleanPlayerId = sanitizeText(playerId, 64);
+    const cleanToken = sanitizeText(reconnectToken, 128);
+
+    const res = roomManager.reconnectPlayer(code, {
+      playerId: cleanPlayerId,
+      reconnectToken: cleanToken,
+      socketId: socket.id,
+    });
+
+    if (!res.ok) {
+      emitRoomError(socket, res.error);
+      return;
+    }
+
+    if (res.previousSocketId && res.previousSocketId !== socket.id) {
+      const oldSocket = io.sockets.sockets.get(res.previousSocketId);
+      if (oldSocket) {
+        oldSocket.leave(res.room.code);
+      }
+    }
+
+    bindSocketToPlayer(res.room.code, res.player.id);
+    emitSnapshot(io, roomManager, res.room);
+
+    if (res.room.phase !== RoundPhase.LOBBY && res.player.role) {
+      emitPrivateRoleToPlayer(io, roomManager, res.room, res.player);
+    }
+  });
+
+  socket.on("start_game", ({ roomCode } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) {
+      emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+    if (actor.id !== room.hostId) {
+      emitRoomError(socket, "Hanya host yang bisa memulai permainan.");
+      return;
+    }
+    if (room.phase !== RoundPhase.LOBBY) {
+      emitRoomError(socket, "Permainan sudah dimulai.");
+      return;
+    }
+
+    const res = startRound(room, wordBank);
+    if (!res.ok) {
+      emitRoomError(socket, res.error);
+      return;
+    }
+
+    roomManager.clearPhaseTimeout(room.code);
+    roomManager.bumpVersion(room);
+    emitAllPrivateRoles(io, roomManager, room);
+    emitSnapshot(io, roomManager, room);
+  });
+
+  socket.on("advance_reveal", ({ roomCode } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) {
+      emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+    if (room.phase !== RoundPhase.REVEAL) {
+      emitRoomError(socket, "Fase reveal tidak aktif.");
+      return;
+    }
+
+    if (!room.phaseAcks.includes(actor.id)) {
+      room.phaseAcks.push(actor.id);
+    }
+
+    const activePlayers = room.players.filter((p) => p.isConnected);
+    const allReady =
+      activePlayers.length > 0 &&
+      activePlayers.every((p) => room.phaseAcks.includes(p.id));
+
+    if (allReady) {
+      room.phase = RoundPhase.DISCUSSION;
+      room.phaseAcks = [];
+      room.phaseEndsAt = room.config.useTimer
+        ? Date.now() + room.config.timerSeconds * 1000
+        : null;
+    }
+
+    roomManager.bumpVersion(room);
+    emitSnapshot(io, roomManager, room);
+  });
+
+  socket.on("start_voting", ({ roomCode } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) {
+      emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+    if (actor.id !== room.hostId) {
+      emitRoomError(socket, "Hanya host yang bisa memulai voting.");
+      return;
+    }
+    if (room.phase !== RoundPhase.DISCUSSION) {
+      emitRoomError(socket, "Voting hanya bisa dimulai saat diskusi.");
+      return;
+    }
+
+    room.phase = RoundPhase.VOTING;
+    room.votes = {};
+    room.revealedVotes = {};
+    room.phaseEndsAt = null;
+    roomManager.bumpVersion(room);
+    emitSnapshot(io, roomManager, room);
+  });
+
+  socket.on("submit_vote", ({ roomCode, targetPlayerId } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) {
+      emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+    if (room.phase !== RoundPhase.VOTING) {
+      emitRoomError(socket, "Fase voting tidak aktif.");
+      return;
+    }
+    if (!actor.isAlive) {
+      emitRoomError(socket, "Pemain yang sudah tereliminasi tidak bisa voting.");
+      return;
+    }
+
+    const cleanTargetId = sanitizeText(targetPlayerId, 64);
+    const target = room.players.find(
+      (p) => p.id === cleanTargetId && p.isAlive,
+    );
+    if (!target) {
+      emitRoomError(socket, "Target voting tidak valid.");
+      return;
+    }
+
+    room.votes[actor.id] = target.id;
+
+    const alivePlayers = room.players.filter((p) => p.isAlive);
+    const allVoted =
+      alivePlayers.length > 0 &&
+      alivePlayers.every((p) => Boolean(room.votes[p.id]));
+
+    if (allVoted) {
+      const tallyOutcome = tallyVotes(room);
+      roomManager.bumpVersion(room);
+      emitSnapshot(io, roomManager, room);
+
+      if (tallyOutcome.nextPhase === RoundPhase.ELIMINATION_REVEAL) {
+        scheduleEliminationAdvance(io, roomManager, room);
+      }
+      return;
+    }
+
+    roomManager.bumpVersion(room);
+    emitSnapshot(io, roomManager, room);
+  });
+
+  socket.on("submit_mr_white_guess", ({ roomCode, guess } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) {
+      emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+    if (room.phase !== RoundPhase.MR_WHITE_GUESS) {
+      emitRoomError(socket, "Fase tebakan Mr. White tidak aktif.");
+      return;
+    }
+    if (room.pendingMrWhitePlayerId !== actor.id) {
+      emitRoomError(socket, "Bukan giliran tebakan kamu.");
+      return;
+    }
+
+    resolveMrWhiteGuess(room, guess);
+    roomManager.bumpVersion(room);
+    emitSnapshot(io, roomManager, room);
+  });
+
+  socket.on("rematch", ({ roomCode } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) {
+      emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+    if (actor.id !== room.hostId) {
+      emitRoomError(socket, "Hanya host yang bisa memulai ronde baru.");
+      return;
+    }
+    if (room.phase !== RoundPhase.GAME_OVER) {
+      emitRoomError(socket, "Rematch hanya bisa dilakukan setelah ronde selesai.");
+      return;
+    }
+
+    const res = startRound(room, wordBank);
+    if (!res.ok) {
+      emitRoomError(socket, res.error);
+      return;
+    }
+
+    roomManager.clearPhaseTimeout(room.code);
+    roomManager.bumpVersion(room);
+    emitAllPrivateRoles(io, roomManager, room);
+    emitSnapshot(io, roomManager, room);
+  });
+
+  socket.on("leave_room", ({ roomCode } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    if (!code || !boundPlayerId) return;
+
+    socket.leave(code);
+    const updated = roomManager.removePlayer(code, boundPlayerId);
+    if (code === boundRoomCode) {
+      boundRoomCode = null;
+      boundPlayerId = null;
+    }
+    if (updated) {
+      emitSnapshot(io, roomManager, updated);
+    }
+  });
+
+  socket.on("disconnect", () => {
+    if (!boundRoomCode || !boundPlayerId) return;
+    const room = roomManager.getRoom(boundRoomCode);
+    if (!room) return;
+
+    const player = room.players.find((p) => p.id === boundPlayerId);
+    if (player && player.socketId === socket.id) {
+      player.isConnected = false;
+      player.socketId = null;
+      roomManager.bumpVersion(room);
+      emitSnapshot(io, roomManager, room);
+
+      roomManager.scheduleHostMigration(room.code, player.id, (updatedRoom) => {
+        emitSnapshot(io, roomManager, updatedRoom);
+      });
+    }
+  });
+}
+</file>
+
+<file path="src/server.js">
+import express from "express";
+import http from "node:http";
+import cors from "cors";
+import { Server } from "socket.io";
+import { env } from "./config/env.js";
+import { WordBank } from "./game/wordBank.js";
+import { RoomManager } from "./game/roomManager.js";
+import { registerHandlers } from "./sockets/registerHandlers.js";
+
+const app = express();
+
+app.use(
+  cors({
+    origin: (origin, cb) => {
+      if (!origin || env.corsOrigins.includes(origin)) return cb(null, true);
+      return cb(new Error("Origin not allowed by CORS"));
+    },
+  }),
+);
+app.use(express.json());
+
+app.get("/health", (_req, res) => {
+  res.json({ ok: true, service: "undercover-server", timestamp: Date.now() });
+});
+
+app.get("/api/categories", (_req, res) => {
+  res.json({
+    ok: true,
+    categories: wordBank.categories(),
+    totalPairs: wordBank.pairs.length,
+  });
+});
+
+const server = http.createServer(app);
+const io = new Server(server, {
+  serveClient: false,
+  cors: {
+    origin: env.corsOrigins,
+    methods: ["GET", "POST"],
+  },
+});
+
+const wordBank = new WordBank();
+const roomManager = new RoomManager({
+  ttlMs: env.roomTtlMs,
+  hostMigrationMs: env.hostMigrationMs,
+  eliminationRevealMs: env.eliminationRevealMs,
+});
+roomManager.startCleanupInterval();
+
+io.on("connection", (socket) => {
+  registerHandlers(io, socket, roomManager, wordBank);
+});
+
+server.listen(env.port, () => {
+  console.log(`undercover-server listening on http://localhost:${env.port}`);
+});
+
+function shutdown(signal) {
+  console.log(`Received ${signal}, closing server...`);
+  io.close(() => {
+    server.close(() => process.exit(0));
+  });
+}
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+</file>
+
+<file path=".env.example">
+# PORT=4000
+# CORS_ORIGINS=http://localhost:3000,http://localhost:5173
+# ROOM_TTL_MS=7200000
+# HOST_MIGRATION_MS=15000
+</file>
+
+<file path=".gitignore">
+node_modules/
+.env
+*.log
+</file>
+
+<file path="package.json">
+{
+  "name": "undercover-server",
+  "version": "1.0.0",
+  "description": "",
+  "main": "src/server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test:smoke": "node scripts/smoke-test.mjs",
+    "test:branch": "node scripts/smoke-branch.mjs"
+  },
+  "keywords": [],
+  "type": "module",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4",
+    "vitest": "^5.1.2"
+  }
+}
+</file>
+
+</files>

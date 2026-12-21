@@ -16,15 +16,33 @@ function connectClient(label) {
   });
 }
 
-function emitAck(socket, event, payload) {
+function authAck(socket, event, payload) {
   return new Promise((resolve, reject) => {
     socket.timeout(5000).emit(event, payload, (err, res) => {
       if (err) return reject(new Error(`${event} timeout: ${err.message}`));
       if (!res?.ok) {
-        return reject(new Error(`${event} failed: ${res?.error || "unknown"}`));
+        return reject(new Error(`${event} failed: ${res?.message || "unknown"}`));
       }
       resolve(res);
     });
+  });
+}
+
+function waitFor(conditionFn, timeoutMs = 5000, label = "condition") {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const timer = setInterval(() => {
+      const value = conditionFn();
+      if (value) {
+        clearInterval(timer);
+        resolve(value);
+        return;
+      }
+      if (Date.now() - started > timeoutMs) {
+        clearInterval(timer);
+        reject(new Error(`Timeout waiting for ${label}`));
+      }
+    }, 25);
   });
 }
 
@@ -36,128 +54,159 @@ async function run() {
     connectClient("P4"),
   ]);
 
-  const states = new Map();
+  const snapshots = new Map();
+  const privateRoles = new Map();
+  const errors = [];
+
   for (const c of clients) {
-    c.socket.on("room:state", (state) => {
-      states.set(c.label, state);
+    c.socket.on("room_snapshot", (dto) => {
+      snapshots.set(c.label, dto);
+    });
+    c.socket.on("private_role", (secret) => {
+      privateRoles.set(c.label, secret);
+    });
+    c.socket.on("room_error", (err) => {
+      errors.push({ label: c.label, message: err?.message });
     });
   }
 
   const hostClient = clients[0];
-  const created = await emitAck(hostClient.socket, "room:create", {
+  const created = await authAck(hostClient.socket, "create_room", {
     name: "Host",
-    config: {
-      selectedCategory: "Makanan & Minuman",
+    avatarEmoji: "🕵️",
+    avatarColorValue: 0xff005c55,
+    settings: {
+      playerCount: 4,
       undercoverCount: 1,
-      useTimer: false,
+      mrWhiteCount: 1,
+      category: "Makanan & Minuman",
+      useTimer: true,
     },
   });
 
-  const code = created.code;
-  const hostId = created.playerId;
-  const hostToken = created.playerToken;
-  states.set("Host", created.state);
-
+  const roomCode = created.roomCode;
   const sessions = [
     {
       label: "Host",
       socket: hostClient.socket,
-      playerId: hostId,
-      playerToken: hostToken,
+      playerId: created.playerId,
+      reconnectToken: created.reconnectToken,
     },
   ];
 
   for (let i = 1; i < clients.length; i += 1) {
     const c = clients[i];
-    const joined = await emitAck(c.socket, "room:join", {
-      code,
+    const joined = await authAck(c.socket, "join_room", {
+      roomCode,
       name: c.label,
+      avatarEmoji: "🦊",
+      avatarColorValue: 0xffba0035,
     });
-    states.set(c.label, joined.state);
     sessions.push({
       label: c.label,
       socket: c.socket,
       playerId: joined.playerId,
-      playerToken: joined.playerToken,
+      reconnectToken: joined.reconnectToken,
     });
   }
 
-  console.log(`Room ${code} siap dengan ${sessions.length} pemain.`);
+  await waitFor(
+    () => snapshots.get("Host")?.players?.length === 4,
+    3000,
+    "4 players in lobby snapshot",
+  );
+  console.log(`Room ${roomCode} siap dengan 4 pemain.`);
 
-  await emitAck(hostClient.socket, "game:start", {
-    code,
-    playerToken: hostToken,
-  });
-  await new Promise((r) => setTimeout(r, 150));
+  // Verify no secret leakage in lobby snapshot
+  const lobbySnap = snapshots.get("Host");
+  if (lobbySnap.players.some((p) => "role" in p || "secretWord" in p)) {
+    throw new Error("LEAK: role/secretWord muncul di players[] snapshot lobby.");
+  }
+
+  // Start game
+  hostClient.socket.emit("start_game", { roomCode });
+  await waitFor(
+    () =>
+      snapshots.get("Host")?.phase === "reveal" &&
+      sessions.every((s) => privateRoles.has(s.label)),
+    3000,
+    "reveal phase and private roles",
+  );
 
   for (const s of sessions) {
-    const st = states.get(s.label);
-    const leaked = st.players.filter(
-      (p) => p.id !== s.playerId && p.secretWord !== null,
-    );
-    if (leaked.length > 0) {
-      throw new Error(
-        `LEAK terdeteksi pada ${s.label}: ${JSON.stringify(leaked)}`,
-      );
+    const snap = snapshots.get(s.label);
+    if (snap.players.some((p) => "role" in p || "secretWord" in p)) {
+      throw new Error(`LEAK: snapshot untuk ${s.label} memuat role/secretWord.`);
     }
-    const me = st.players.find((p) => p.id === s.playerId);
+    const secret = privateRoles.get(s.label);
     console.log(
-      `  [${s.label}] phase=${st.phase} role=${me?.role} word=${me?.secretWord}`,
+      `  [${s.label}] phase=${snap.phase} role=${secret.role} word=${secret.secretWord}`,
     );
   }
 
-  for (let i = 0; i < sessions.length; i += 1) {
-    const currentState = states.get("Host");
-    const currentId = currentState?.currentRevealPlayerId;
-    const actor = sessions.find((s) => s.playerId === currentId) || sessions[0];
-    await emitAck(actor.socket, "reveal:setShown", {
-      code,
-      playerToken: actor.playerToken,
-      shown: true,
-    });
-    await emitAck(actor.socket, "reveal:next", {
-      code,
-      playerToken: actor.playerToken,
-    });
-    await new Promise((r) => setTimeout(r, 50));
-  }
-
-  const latestHost = states.get("Host");
-  console.log("Before startVoting:", {
-    phase: latestHost?.phase,
-    stateHostId: latestHost?.hostId,
-    expectedHostId: hostId,
-  });
-
-  await emitAck(hostClient.socket, "discussion:startVoting", {
-    code,
-    playerToken: hostToken,
-  });
-
-  const target = sessions[1];
+  // Every player confirms reveal -> auto transition to discussion
   for (const s of sessions) {
-    await emitAck(s.socket, "voting:cast", {
-      code,
-      playerToken: s.playerToken,
-      targetId: target.playerId,
-    });
+    s.socket.emit("advance_reveal", { roomCode });
+  }
+  await waitFor(
+    () => snapshots.get("Host")?.phase === "discussion",
+    3000,
+    "discussion phase",
+  );
+  if (!snapshots.get("Host").phaseEndsAtEpochMs) {
+    throw new Error("phaseEndsAtEpochMs seharusnya terisi saat useTimer=true.");
   }
 
-  await emitAck(hostClient.socket, "voting:submit", {
-    code,
-    playerToken: hostToken,
-  });
-  await new Promise((r) => setTimeout(r, 150));
+  // Host starts voting
+  hostClient.socket.emit("start_voting", { roomCode });
+  await waitFor(
+    () => snapshots.get("Host")?.phase === "voting",
+    3000,
+    "voting phase",
+  );
 
-  const postVote = states.get("Host");
+  // Vote out P2 unanimously -> auto tally -> eliminationReveal
+  const target = sessions[1];
+  for (let i = 0; i < sessions.length; i += 1) {
+    sessions[i].socket.emit("submit_vote", {
+      roomCode,
+      targetPlayerId: target.playerId,
+    });
+    if (i < sessions.length - 1) {
+      await waitFor(
+        () => snapshots.get("Host")?.submittedVoterIds?.length === i + 1,
+        3000,
+        `submittedVoterIds=${i + 1}`,
+      );
+      if (Object.keys(snapshots.get("Host").votes).length !== 0) {
+        throw new Error("LEAK: votes map seharusnya kosong sebelum reveal.");
+      }
+    }
+  }
+
+  await waitFor(
+    () => snapshots.get("Host")?.phase === "eliminationReveal",
+    3000,
+    "eliminationReveal phase",
+  );
+
+  const elimSnap = snapshots.get("Host");
   console.log("Setelah voting:", {
-    phase: postVote?.phase,
-    outcome: postVote?.lastVoteResult?.outcome,
-    eliminatedId: postVote?.lastEliminatedPlayerId,
-    winner: postVote?.winner,
+    phase: elimSnap.phase,
+    outcome: elimSnap.lastVoteResult?.outcome,
+    eliminatedId: elimSnap.lastEliminatedPlayerId,
+    votesRevealed: Object.keys(elimSnap.votes).length,
   });
 
-  for (const c of clients) c.socket.disconnect();
+  if (errors.length > 0) {
+    throw new Error(`Unexpected room_error: ${JSON.stringify(errors)}`);
+  }
+
+  // Leave room cleanly
+  for (const s of sessions) {
+    s.socket.emit("leave_room", { roomCode });
+    s.socket.disconnect();
+  }
   console.log("SMOKE TEST PASS");
 }
 
