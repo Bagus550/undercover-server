@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
 import { RoundPhase } from "../game/types.js";
 import {
+  clearDiscussionTurns,
   completeEliminationReveal,
+  initDiscussionTurns,
   resolveMrWhiteGuess,
   startRound,
   tallyVotes,
@@ -50,6 +52,46 @@ function findBoundActor(roomManager, roomCode, playerId, socketId) {
   return { room, actor };
 }
 
+function scheduleTurnTimeout(io, roomManager, room) {
+  if (room.phase !== RoundPhase.DISCUSSION || room.turnsComplete || !room.turnEndsAt) {
+    roomManager.clearTurnTimeout(room.code);
+    return;
+  }
+  const delayMs = Math.max(0, room.turnEndsAt - Date.now());
+  roomManager.scheduleTurnTimeout(room.code, delayMs, (currentRoom) => {
+    if (currentRoom.phase !== RoundPhase.DISCUSSION || currentRoom.turnsComplete) return;
+    advanceChatTurn(io, roomManager, currentRoom);
+  });
+}
+
+function advanceChatTurn(io, roomManager, room) {
+  roomManager.clearTurnTimeout(room.code);
+  const order = Array.isArray(room.turnOrder) ? room.turnOrder : [];
+  let nextIndex = (room.turnIndex ?? 0) + 1;
+
+  while (nextIndex < order.length) {
+    const candidate = room.players.find((p) => p.id === order[nextIndex]);
+    if (candidate && candidate.isAlive && candidate.isConnected) {
+      break;
+    }
+    nextIndex += 1;
+  }
+
+  if (nextIndex >= order.length) {
+    room.turnIndex = order.length;
+    room.turnsComplete = true;
+    room.turnEndsAt = null;
+  } else {
+    room.turnIndex = nextIndex;
+    room.turnsComplete = false;
+    room.turnEndsAt = Date.now() + (room.config.turnDurationSeconds || 25) * 1000;
+    scheduleTurnTimeout(io, roomManager, room);
+  }
+
+  roomManager.bumpVersion(room);
+  emitSnapshot(io, roomManager, room);
+}
+
 function scheduleEliminationAdvance(io, roomManager, room) {
   roomManager.schedulePhaseTimeout(
     room.code,
@@ -57,6 +99,9 @@ function scheduleEliminationAdvance(io, roomManager, room) {
     (currentRoom) => {
       if (currentRoom.phase !== RoundPhase.ELIMINATION_REVEAL) return;
       completeEliminationReveal(currentRoom);
+      if (currentRoom.phase === RoundPhase.DISCUSSION) {
+        scheduleTurnTimeout(io, roomManager, currentRoom);
+      }
       roomManager.bumpVersion(currentRoom);
       emitSnapshot(io, roomManager, currentRoom);
     },
@@ -234,6 +279,8 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
       room.phaseEndsAt = room.config.useTimer
         ? Date.now() + room.config.timerSeconds * 1000
         : null;
+      initDiscussionTurns(room);
+      scheduleTurnTimeout(io, roomManager, room);
     }
 
     roomManager.bumpVersion(room);
@@ -265,6 +312,8 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     room.votes = {};
     room.revealedVotes = {};
     room.phaseEndsAt = null;
+    roomManager.clearTurnTimeout(room.code);
+    clearDiscussionTurns(room);
     roomManager.bumpVersion(room);
     emitSnapshot(io, roomManager, room);
   });
@@ -298,6 +347,18 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
       const cleanText = sanitizeText(text, 300);
       if (!cleanText) return;
 
+      if (!room.turnsComplete) {
+        const order = Array.isArray(room.turnOrder) ? room.turnOrder : [];
+        const currentSpeakerId =
+          room.turnIndex >= 0 && room.turnIndex < order.length
+            ? order[room.turnIndex]
+            : null;
+        if (currentSpeakerId && currentSpeakerId !== actor.id) {
+          emitRoomError(socket, "Bukan giliran kamu untuk mengirim pesan.");
+          return;
+        }
+      }
+
       const cleanClientId = sanitizeText(clientMessageId, 96);
       io.to(room.code).emit("chat_message", {
         id: cleanClientId || crypto.randomUUID(),
@@ -310,6 +371,10 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
         text: cleanText,
         timestamp: Date.now(),
       });
+
+      if (!room.turnsComplete) {
+        advanceChatTurn(io, roomManager, room);
+      }
     },
   );
 
@@ -352,6 +417,9 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
 
     if (allVoted) {
       const tallyOutcome = tallyVotes(room);
+      if (tallyOutcome.nextPhase === RoundPhase.DISCUSSION) {
+        scheduleTurnTimeout(io, roomManager, room);
+      }
       roomManager.bumpVersion(room);
       emitSnapshot(io, roomManager, room);
 
@@ -387,6 +455,9 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     }
 
     resolveMrWhiteGuess(room, guess);
+    if (room.phase === RoundPhase.DISCUSSION) {
+      scheduleTurnTimeout(io, roomManager, room);
+    }
     roomManager.bumpVersion(room);
     emitSnapshot(io, roomManager, room);
   });

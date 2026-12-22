@@ -30,6 +30,7 @@ export class RoomManager {
     this.cleanupTimer = null;
     this.hostTimers = new Map();
     this.phaseTimers = new Map();
+    this.turnTimers = new Map();
   }
 
   bumpVersion(room) {
@@ -83,6 +84,10 @@ export class RoomManager {
       pendingMrWhitePlayerId: null,
       winner: null,
       phaseEndsAt: null,
+      turnOrder: [],
+      turnIndex: 0,
+      turnEndsAt: null,
+      turnsComplete: false,
       createdAt: now,
       updatedAt: now,
     };
@@ -217,6 +222,27 @@ export class RoomManager {
     }
   }
 
+  scheduleTurnTimeout(roomCode, delayMs, callback) {
+    this.clearTurnTimeout(roomCode);
+    const safeDelay = Math.max(0, delayMs);
+    const timer = setTimeout(() => {
+      this.turnTimers.delete(roomCode);
+      const room = this.getRoom(roomCode);
+      if (!room) return;
+      callback(room);
+    }, safeDelay);
+    timer.unref?.();
+    this.turnTimers.set(roomCode, timer);
+  }
+
+  clearTurnTimeout(roomCode) {
+    const timer = this.turnTimers.get(roomCode);
+    if (timer) {
+      clearTimeout(timer);
+      this.turnTimers.delete(roomCode);
+    }
+  }
+
   scheduleHostMigration(roomCode, disconnectedPlayerId, onMigrated) {
     const room = this.getRoom(roomCode);
     if (!room || room.hostId !== disconnectedPlayerId) return;
@@ -256,6 +282,7 @@ export class RoomManager {
 
   clearRoomTimers(roomCode) {
     this.clearPhaseTimeout(roomCode);
+    this.clearTurnTimeout(roomCode);
     const prefix = `${roomCode}:`;
     for (const [key, timer] of this.hostTimers.entries()) {
       if (key.startsWith(prefix)) {
@@ -265,12 +292,22 @@ export class RoomManager {
     }
   }
 
-  // Matches Flutter's RoomSnapshotDto JSON contract exactly (no secret roles/words leaked).
+  // Matches Flutter's RoomSnapshotDto JSON contract.
+  // Secret roles/words stay hidden for alive players until game over.
   projectRoomSnapshot(room) {
+    const isGameOver = room.phase === RoundPhase.GAME_OVER;
     const showVotes =
       room.phase === RoundPhase.ELIMINATION_REVEAL ||
       room.phase === RoundPhase.MR_WHITE_GUESS ||
-      room.phase === RoundPhase.GAME_OVER;
+      isGameOver;
+    const currentSpeakerId =
+      room.phase === RoundPhase.DISCUSSION &&
+      !room.turnsComplete &&
+      Array.isArray(room.turnOrder) &&
+      room.turnIndex >= 0 &&
+      room.turnIndex < room.turnOrder.length
+        ? room.turnOrder[room.turnIndex]
+        : null;
 
     return {
       roomCode: room.code,
@@ -284,6 +321,7 @@ export class RoomManager {
         mrWhiteCount: room.config.mrWhiteCount,
         category: room.config.category,
         useTimer: room.config.useTimer,
+        totalRounds: room.config.totalRounds ?? 3,
       },
       players: room.players.map((p) => ({
         id: p.id,
@@ -293,7 +331,15 @@ export class RoomManager {
         isConnected: p.isConnected,
         avatarEmoji: p.avatarEmoji,
         avatarColorValue: p.avatarColorValue,
+        role: !p.isAlive || isGameOver ? p.role : null,
       })),
+      activeWordPair: isGameOver && room.activeWordPair
+        ? {
+            id: room.activeWordPair.id,
+            civilian: room.activeWordPair.civilian,
+            undercover: room.activeWordPair.undercover,
+          }
+        : null,
       votes: showVotes ? { ...room.revealedVotes } : {},
       submittedVoterIds: Object.keys(room.votes),
       lastVoteResult: room.lastVoteResult
@@ -308,6 +354,10 @@ export class RoomManager {
       pendingMrWhitePlayerId: room.pendingMrWhitePlayerId,
       winner: room.winner,
       phaseEndsAtEpochMs: room.phaseEndsAt,
+      currentSpeakerId,
+      turnEndsAtEpochMs: room.turnsComplete ? null : (room.turnEndsAt ?? null),
+      turnsComplete: Boolean(room.turnsComplete),
+      turnOrder: Array.isArray(room.turnOrder) ? [...room.turnOrder] : [],
     };
   }
 

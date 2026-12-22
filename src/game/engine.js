@@ -67,6 +67,24 @@ export function normalizeSettings(raw = {}, fallback = {}) {
     600,
   );
 
+  const rawTotalRounds = Number(
+    raw.totalRounds ?? fallback.totalRounds ?? 3,
+  );
+  const totalRounds = clamp(
+    Number.isFinite(rawTotalRounds) ? Math.trunc(rawTotalRounds) : 3,
+    1,
+    10,
+  );
+
+  const rawTurnSeconds = Number(
+    raw.turnDurationSeconds ?? fallback.turnDurationSeconds ?? 25,
+  );
+  const turnDurationSeconds = clamp(
+    Number.isFinite(rawTurnSeconds) ? Math.trunc(rawTurnSeconds) : 25,
+    10,
+    60,
+  );
+
   return {
     playerCount,
     undercoverCount,
@@ -74,7 +92,26 @@ export function normalizeSettings(raw = {}, fallback = {}) {
     category,
     useTimer,
     timerSeconds,
+    totalRounds,
+    turnDurationSeconds,
   };
+}
+
+export function initDiscussionTurns(room) {
+  const aliveIds = room.players.filter((p) => p.isAlive).map((p) => p.id);
+  room.turnOrder = aliveIds;
+  room.turnIndex = 0;
+  room.turnsComplete = aliveIds.length === 0;
+  room.turnEndsAt = room.turnsComplete
+    ? null
+    : Date.now() + (room.config.turnDurationSeconds || 25) * 1000;
+}
+
+export function clearDiscussionTurns(room) {
+  room.turnOrder = [];
+  room.turnIndex = 0;
+  room.turnEndsAt = null;
+  room.turnsComplete = false;
 }
 
 export function createDefaultConfig(overrides = {}) {
@@ -148,6 +185,7 @@ export function startRound(room, wordBank) {
   room.winner = null;
   room.phase = RoundPhase.REVEAL;
   room.phaseEndsAt = null;
+  clearDiscussionTurns(room);
   room.updatedAt = Date.now();
 
   return { ok: true };
@@ -203,6 +241,7 @@ export function tallyVotes(room) {
     room.phaseEndsAt = room.config.useTimer
       ? Date.now() + room.config.timerSeconds * 1000
       : null;
+    initDiscussionTurns(room);
     room.updatedAt = Date.now();
     return { nextPhase: RoundPhase.DISCUSSION, outcome: VoteOutcome.TIE_SKIP };
   }
@@ -225,6 +264,7 @@ export function tallyVotes(room) {
     room.phaseEndsAt = room.config.useTimer
       ? Date.now() + room.config.timerSeconds * 1000
       : null;
+    initDiscussionTurns(room);
     room.updatedAt = Date.now();
     return { nextPhase: RoundPhase.DISCUSSION, outcome: VoteOutcome.TIE_SKIP };
   }
@@ -248,6 +288,7 @@ export function tallyVotes(room) {
   };
   room.phase = RoundPhase.ELIMINATION_REVEAL;
   room.phaseEndsAt = null;
+  clearDiscussionTurns(room);
   room.updatedAt = Date.now();
 
   return {
@@ -281,6 +322,7 @@ export function completeEliminationReveal(room) {
   room.phaseEndsAt = room.config.useTimer
     ? Date.now() + room.config.timerSeconds * 1000
     : null;
+  initDiscussionTurns(room);
   room.updatedAt = Date.now();
   return true;
 }
@@ -307,6 +349,7 @@ export function resolveMrWhiteGuess(room, guess) {
   if (winner) {
     room.phase = RoundPhase.GAME_OVER;
     room.phaseEndsAt = null;
+    clearDiscussionTurns(room);
   } else {
     room.roundNumber += 1;
     room.votes = {};
@@ -314,6 +357,7 @@ export function resolveMrWhiteGuess(room, guess) {
     room.phaseEndsAt = room.config.useTimer
       ? Date.now() + room.config.timerSeconds * 1000
       : null;
+    initDiscussionTurns(room);
   }
   room.updatedAt = Date.now();
   return { isCorrect: false, winner };
