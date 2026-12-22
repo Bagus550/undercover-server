@@ -67,18 +67,28 @@ function scheduleTurnTimeout(io, roomManager, room) {
 function advanceChatTurn(io, roomManager, room) {
   roomManager.clearTurnTimeout(room.code);
   const order = Array.isArray(room.turnOrder) ? room.turnOrder : [];
-  let nextIndex = (room.turnIndex ?? 0) + 1;
-
-  while (nextIndex < order.length) {
-    const candidate = room.players.find((p) => p.id === order[nextIndex]);
-    if (candidate && candidate.isAlive && candidate.isConnected) {
-      break;
-    }
-    nextIndex += 1;
+  if (order.length === 0) {
+    room.turnIndex = 0;
+    room.turnsComplete = true;
+    room.turnEndsAt = null;
+    roomManager.bumpVersion(room);
+    emitSnapshot(io, roomManager, room);
+    return;
   }
 
-  if (nextIndex >= order.length) {
-    room.turnIndex = order.length;
+  let nextIndex = -1;
+  const startIndex = Number.isInteger(room.turnIndex) ? room.turnIndex : -1;
+  for (let step = 1; step <= order.length; step += 1) {
+    const candidateIndex = (startIndex + step) % order.length;
+    const candidate = room.players.find((p) => p.id === order[candidateIndex]);
+    if (candidate && candidate.isAlive && candidate.isConnected) {
+      nextIndex = candidateIndex;
+      break;
+    }
+  }
+
+  if (nextIndex < 0) {
+    room.turnIndex = 0;
     room.turnsComplete = true;
     room.turnEndsAt = null;
   } else {
