@@ -195,6 +195,25 @@ export function startRound(room, wordBank) {
 }
 
 // Matches Flutter's ClassicModeRule.evaluateWinner exactly.
+// Jika tersisa tepat 2 pemain (1 Civilian vs 1 Mr. White) tanpa Undercover,
+// voting tidak mungkin menghasilkan pemenang karena self-vote dilarang.
+// Langsung masuk tebakan terakhir Mr. White agar permainan selalu selesai adil.
+function findFinalShowdownMrWhite(room) {
+  const alive = room.players.filter((p) => p.isAlive);
+  if (alive.length !== 2) return null;
+  const aliveCivilians = alive.filter((p) => p.role === Role.CIVILIAN);
+  const aliveMrWhites = alive.filter((p) => p.role === Role.MR_WHITE);
+  const aliveUndercovers = alive.filter((p) => p.role === Role.UNDERCOVER);
+  if (
+    aliveCivilians.length === 1 &&
+    aliveMrWhites.length === 1 &&
+    aliveUndercovers.length === 0
+  ) {
+    return aliveMrWhites[0];
+  }
+  return null;
+}
+
 export function evaluateWinner(room) {
   const alive = room.players.filter((p) => p.isAlive);
   const aliveCivilians = alive.filter((p) => p.role === Role.CIVILIAN).length;
@@ -250,6 +269,19 @@ export function tallyVotes(room) {
       tiedPlayerIds: [],
       tally,
     };
+    const showdownMrWhite = findFinalShowdownMrWhite(room);
+    if (showdownMrWhite) {
+      room.pendingMrWhitePlayerId = showdownMrWhite.id;
+      room.phase = RoundPhase.MR_WHITE_GUESS;
+      room.phaseEndsAt = null;
+      clearDiscussionTurns(room);
+      room.updatedAt = Date.now();
+      return {
+        nextPhase: RoundPhase.MR_WHITE_GUESS,
+        outcome: VoteOutcome.TIE_SKIP,
+      };
+    }
+
     room.lastEliminatedPlayerId = null;
     room.pendingMrWhitePlayerId = null;
     room.roundNumber += 1;
@@ -273,6 +305,20 @@ export function tallyVotes(room) {
       tiedPlayerIds: topIds,
       tally,
     };
+
+    const showdownMrWhite = findFinalShowdownMrWhite(room);
+    if (showdownMrWhite) {
+      room.pendingMrWhitePlayerId = showdownMrWhite.id;
+      room.phase = RoundPhase.MR_WHITE_GUESS;
+      room.phaseEndsAt = null;
+      clearDiscussionTurns(room);
+      room.updatedAt = Date.now();
+      return {
+        nextPhase: RoundPhase.MR_WHITE_GUESS,
+        outcome: VoteOutcome.TIE_SKIP,
+      };
+    }
+
     room.lastEliminatedPlayerId = null;
     room.pendingMrWhitePlayerId = null;
     room.roundNumber += 1;
@@ -333,6 +379,16 @@ export function completeEliminationReveal(room) {
     return true;
   }
 
+  const showdownMrWhite = findFinalShowdownMrWhite(room);
+  if (showdownMrWhite) {
+    room.pendingMrWhitePlayerId = showdownMrWhite.id;
+    room.phase = RoundPhase.MR_WHITE_GUESS;
+    room.phaseEndsAt = null;
+    clearDiscussionTurns(room);
+    room.updatedAt = Date.now();
+    return true;
+  }
+
   room.roundNumber += 1;
   room.phase = RoundPhase.DISCUSSION;
   room.phaseEndsAt = room.config.useTimer
@@ -358,6 +414,18 @@ export function resolveMrWhiteGuess(room, guess) {
     room.phaseEndsAt = null;
     room.updatedAt = Date.now();
     return { isCorrect: true, winner: Role.MR_WHITE };
+  }
+
+  const showdownMrWhite = findFinalShowdownMrWhite(room);
+  if (showdownMrWhite) {
+    // Jika ini adalah tebakan terakhir di duel 1v1 Civilian vs Mr. White dan tebakan salah,
+    // Civilian menang agar tidak terjebak di voting seri selamanya.
+    room.winner = Role.CIVILIAN;
+    room.phase = RoundPhase.GAME_OVER;
+    room.phaseEndsAt = null;
+    clearDiscussionTurns(room);
+    room.updatedAt = Date.now();
+    return { isCorrect: false, winner: Role.CIVILIAN };
   }
 
   const winner = evaluateWinner(room);
