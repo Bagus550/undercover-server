@@ -49,8 +49,8 @@ jobs:
               set -euo pipefail
               cd "$TARGET_DIR"
 
-              git fetch origin main
-              git reset --hard origin/main
+              git fetch origin master
+              git reset --hard origin/master
               npm ci --omit=dev
 
               sudo /usr/bin/systemctl restart undercover-server
