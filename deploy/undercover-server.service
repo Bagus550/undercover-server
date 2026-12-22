@@ -5,9 +5,11 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=YOUR_USER
-WorkingDirectory=/home/YOUR_USER/apps/undercover-server
+User=bagusdev
+Group=bagusdev
+WorkingDirectory=/home/bagusdev/undercover/undercover-server
 Environment=NODE_ENV=production
+EnvironmentFile=-/home/bagusdev/undercover/undercover-server/.env
 ExecStart=/usr/bin/node src/server.js
 Restart=always
 RestartSec=3
