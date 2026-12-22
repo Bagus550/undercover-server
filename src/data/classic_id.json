@@ -1,160 +1,2254 @@
 {
   "pairs": [
-    { "id": "pair_001", "category": "Makanan & Minuman", "civilian": "Kopi Tubruk", "undercover": "Es Kopi Susu" },
-    { "id": "pair_002", "category": "Makanan & Minuman", "civilian": "Bakso", "undercover": "Mie Ayam" },
-    { "id": "pair_003", "category": "Makanan & Minuman", "civilian": "Sate Ayam", "undercover": "Gulai Kambing" },
-    { "id": "pair_004", "category": "Tempat Populer", "civilian": "Pasar Malam", "undercover": "Alun-Alun" },
-    { "id": "pair_005", "category": "Tempat Populer", "civilian": "Warkop", "undercover": "Kafe" },
-    { "id": "pair_006", "category": "Profesi & Hobi", "civilian": "Fotografer", "undercover": "Videografer" },
-    { "id": "pair_007", "category": "Profesi & Hobi", "civilian": "Barista", "undercover": "Peracik Kopi" },
-    { "id": "pair_008", "category": "Benda Sehari-hari", "civilian": "Powerbank", "undercover": "Charger" },
-    { "id": "pair_009", "category": "Benda Sehari-hari", "civilian": "Multimeter", "undercover": "Obeng Tespen" },
-    { "id": "pair_010", "category": "Makanan & Minuman", "civilian": "Nasi Goreng", "undercover": "Mie Goreng" },
-    { "id": "pair_011", "category": "Makanan & Minuman", "civilian": "Rendang", "undercover": "Semur Daging" },
-    { "id": "pair_012", "category": "Makanan & Minuman", "civilian": "Soto Ayam", "undercover": "Rawon" },
-    { "id": "pair_013", "category": "Makanan & Minuman", "civilian": "Gado-Gado", "undercover": "Pecel" },
-    { "id": "pair_014", "category": "Makanan & Minuman", "civilian": "Ketoprak", "undercover": "Karedok" },
-    { "id": "pair_015", "category": "Makanan & Minuman", "civilian": "Pempek", "undercover": "Siomay" },
-    { "id": "pair_016", "category": "Makanan & Minuman", "civilian": "Martabak Telur", "undercover": "Roti Canai" },
-    { "id": "pair_017", "category": "Makanan & Minuman", "civilian": "Martabak Manis", "undercover": "Pukis" },
-    { "id": "pair_018", "category": "Makanan & Minuman", "civilian": "Gudeg", "undercover": "Opor Ayam" },
-    { "id": "pair_019", "category": "Makanan & Minuman", "civilian": "Ayam Geprek", "undercover": "Ayam Penyet" },
-    { "id": "pair_020", "category": "Makanan & Minuman", "civilian": "Nasi Padang", "undercover": "Nasi Uduk" },
-    { "id": "pair_021", "category": "Makanan & Minuman", "civilian": "Rawon", "undercover": "Konro" },
-    { "id": "pair_022", "category": "Makanan & Minuman", "civilian": "Sop Buntut", "undercover": "Sop Iga" },
-    { "id": "pair_023", "category": "Makanan & Minuman", "civilian": "Seblak", "undercover": "Cilok" },
-    { "id": "pair_024", "category": "Makanan & Minuman", "civilian": "Batagor", "undercover": "Siomay" },
-    { "id": "pair_025", "category": "Makanan & Minuman", "civilian": "Lontong Sayur", "undercover": "Ketupat Sayur" },
-    { "id": "pair_026", "category": "Makanan & Minuman", "civilian": "Serabi", "undercover": "Apem" },
-    { "id": "pair_027", "category": "Makanan & Minuman", "civilian": "Klepon", "undercover": "Onde-Onde" },
-    { "id": "pair_028", "category": "Makanan & Minuman", "civilian": "Es Campur", "undercover": "Es Teler" },
-    { "id": "pair_029", "category": "Makanan & Minuman", "civilian": "Es Doger", "undercover": "Es Cendol" },
-    { "id": "pair_030", "category": "Makanan & Minuman", "civilian": "Jus Alpukat", "undercover": "Jus Mangga" },
-    { "id": "pair_031", "category": "Makanan & Minuman", "civilian": "Teh Tarik", "undercover": "Thai Tea" },
-    { "id": "pair_032", "category": "Makanan & Minuman", "civilian": "Matcha Latte", "undercover": "Green Tea Latte" },
-    { "id": "pair_033", "category": "Makanan & Minuman", "civilian": "Susu Jahe", "undercover": "Wedang Uwuh" },
-    { "id": "pair_034", "category": "Makanan & Minuman", "civilian": "Donat", "undercover": "Bomboloni" },
-    { "id": "pair_035", "category": "Makanan & Minuman", "civilian": "Brownies", "undercover": "Bolu Cokelat" },
-    { "id": "pair_036", "category": "Makanan & Minuman", "civilian": "Pisang Goreng", "undercover": "Pisang Molen" },
-    { "id": "pair_037", "category": "Makanan & Minuman", "civilian": "Keripik Singkong", "undercover": "Keripik Kentang" },
-    { "id": "pair_038", "category": "Makanan & Minuman", "civilian": "Sosis Bakar", "undercover": "Bakso Bakar" },
-    { "id": "pair_039", "category": "Makanan & Minuman", "civilian": "Pizza", "undercover": "Martabak Telur" },
-    { "id": "pair_040", "category": "Tempat Populer", "civilian": "Pantai", "undercover": "Danau" },
-    { "id": "pair_041", "category": "Tempat Populer", "civilian": "Gunung", "undercover": "Bukit" },
-    { "id": "pair_042", "category": "Tempat Populer", "civilian": "Mall", "undercover": "Pasar Tradisional" },
-    { "id": "pair_043", "category": "Tempat Populer", "civilian": "Perpustakaan", "undercover": "Toko Buku" },
-    { "id": "pair_044", "category": "Tempat Populer", "civilian": "Museum", "undercover": "Galeri Seni" },
-    { "id": "pair_045", "category": "Tempat Populer", "civilian": "Bandara", "undercover": "Stasiun" },
-    { "id": "pair_046", "category": "Tempat Populer", "civilian": "Terminal", "undercover": "Halte" },
-    { "id": "pair_047", "category": "Tempat Populer", "civilian": "Hotel", "undercover": "Guest House" },
-    { "id": "pair_048", "category": "Tempat Populer", "civilian": "Rumah Sakit", "undercover": "Klinik" },
-    { "id": "pair_049", "category": "Tempat Populer", "civilian": "Sekolah", "undercover": "Kampus" },
-    { "id": "pair_050", "category": "Tempat Populer", "civilian": "Bioskop", "undercover": "Teater" },
-    { "id": "pair_051", "category": "Tempat Populer", "civilian": "Kolam Renang", "undercover": "Waterpark" },
-    { "id": "pair_052", "category": "Tempat Populer", "civilian": "Kebun Binatang", "undercover": "Taman Safari" },
-    { "id": "pair_053", "category": "Tempat Populer", "civilian": "Taman Kota", "undercover": "Hutan Kota" },
-    { "id": "pair_054", "category": "Tempat Populer", "civilian": "Studio Musik", "undercover": "Ruang Karaoke" },
-    { "id": "pair_055", "category": "Tempat Populer", "civilian": "Lapangan Basket", "undercover": "Lapangan Futsal" },
-    { "id": "pair_056", "category": "Tempat Populer", "civilian": "SPBU", "undercover": "SPKLU" },
-    { "id": "pair_057", "category": "Tempat Populer", "civilian": "Minimarket", "undercover": "Supermarket" },
-    { "id": "pair_058", "category": "Tempat Populer", "civilian": "Restoran", "undercover": "Rumah Makan" },
-    { "id": "pair_059", "category": "Tempat Populer", "civilian": "Kantor Pos", "undercover": "Ekspedisi" },
-    { "id": "pair_060", "category": "Profesi & Hobi", "civilian": "Dokter", "undercover": "Perawat" },
-    { "id": "pair_061", "category": "Profesi & Hobi", "civilian": "Guru", "undercover": "Dosen" },
-    { "id": "pair_062", "category": "Profesi & Hobi", "civilian": "Polisi", "undercover": "Satpam" },
-    { "id": "pair_063", "category": "Profesi & Hobi", "civilian": "Pilot", "undercover": "Pramugari" },
-    { "id": "pair_064", "category": "Profesi & Hobi", "civilian": "Koki", "undercover": "Juru Roti" },
-    { "id": "pair_065", "category": "Profesi & Hobi", "civilian": "Programmer", "undercover": "Desainer UI" },
-    { "id": "pair_066", "category": "Profesi & Hobi", "civilian": "Penulis", "undercover": "Editor" },
-    { "id": "pair_067", "category": "Profesi & Hobi", "civilian": "Penyanyi", "undercover": "Musisi" },
-    { "id": "pair_068", "category": "Profesi & Hobi", "civilian": "Aktor", "undercover": "Presenter" },
-    { "id": "pair_069", "category": "Profesi & Hobi", "civilian": "Arsitek", "undercover": "Insinyur Sipil" },
-    { "id": "pair_070", "category": "Profesi & Hobi", "civilian": "Petani", "undercover": "Peternak" },
-    { "id": "pair_071", "category": "Profesi & Hobi", "civilian": "Nelayan", "undercover": "Penyelam" },
-    { "id": "pair_072", "category": "Profesi & Hobi", "civilian": "Pelukis", "undercover": "Ilustrator" },
-    { "id": "pair_073", "category": "Profesi & Hobi", "civilian": "YouTuber", "undercover": "Streamer" },
-    { "id": "pair_074", "category": "Profesi & Hobi", "civilian": "Pemain Sepak Bola", "undercover": "Wasit" },
-    { "id": "pair_075", "category": "Profesi & Hobi", "civilian": "Pebulu Tangkis", "undercover": "Petenis" },
-    { "id": "pair_076", "category": "Profesi & Hobi", "civilian": "Fotografi", "undercover": "Videografi" },
-    { "id": "pair_077", "category": "Profesi & Hobi", "civilian": "Memancing", "undercover": "Berburu" },
-    { "id": "pair_078", "category": "Profesi & Hobi", "civilian": "Berkemah", "undercover": "Mendaki" },
-    { "id": "pair_079", "category": "Profesi & Hobi", "civilian": "Merajut", "undercover": "Menjahit" },
-    { "id": "pair_080", "category": "Benda Sehari-hari", "civilian": "Laptop", "undercover": "Tablet" },
-    { "id": "pair_081", "category": "Benda Sehari-hari", "civilian": "Ponsel", "undercover": "Smartwatch" },
-    { "id": "pair_082", "category": "Benda Sehari-hari", "civilian": "Televisi", "undercover": "Monitor" },
-    { "id": "pair_083", "category": "Benda Sehari-hari", "civilian": "Kulkas", "undercover": "Freezer" },
-    { "id": "pair_084", "category": "Benda Sehari-hari", "civilian": "Kipas Angin", "undercover": "AC" },
-    { "id": "pair_085", "category": "Benda Sehari-hari", "civilian": "Kompor Gas", "undercover": "Kompor Listrik" },
-    { "id": "pair_086", "category": "Benda Sehari-hari", "civilian": "Panci", "undercover": "Wajan" },
-    { "id": "pair_087", "category": "Benda Sehari-hari", "civilian": "Sendok", "undercover": "Garpu" },
-    { "id": "pair_088", "category": "Benda Sehari-hari", "civilian": "Gelas", "undercover": "Cangkir" },
-    { "id": "pair_089", "category": "Benda Sehari-hari", "civilian": "Kasur", "undercover": "Sofa" },
-    { "id": "pair_090", "category": "Benda Sehari-hari", "civilian": "Bantal", "undercover": "Guling" },
-    { "id": "pair_091", "category": "Benda Sehari-hari", "civilian": "Sapu", "undercover": "Pel" },
-    { "id": "pair_092", "category": "Benda Sehari-hari", "civilian": "Ember", "undercover": "Baskom" },
-    { "id": "pair_093", "category": "Benda Sehari-hari", "civilian": "Payung", "undercover": "Jas Hujan" },
-    { "id": "pair_094", "category": "Benda Sehari-hari", "civilian": "Koper", "undercover": "Ransel" },
-    { "id": "pair_095", "category": "Benda Sehari-hari", "civilian": "Dompet", "undercover": "Tempat Kartu" },
-    { "id": "pair_096", "category": "Benda Sehari-hari", "civilian": "Kacamata", "undercover": "Lensa Kontak" },
-    { "id": "pair_097", "category": "Benda Sehari-hari", "civilian": "Jam Dinding", "undercover": "Jam Tangan" },
-    { "id": "pair_098", "category": "Benda Sehari-hari", "civilian": "Printer", "undercover": "Scanner" },
-    { "id": "pair_099", "category": "Benda Sehari-hari", "civilian": "Mouse", "undercover": "Touchpad" },
-    { "id": "pair_100", "category": "Hewan & Alam", "civilian": "Kucing", "undercover": "Anjing" },
-    { "id": "pair_101", "category": "Hewan & Alam", "civilian": "Kelinci", "undercover": "Hamster" },
-    { "id": "pair_102", "category": "Hewan & Alam", "civilian": "Kupu-kupu", "undercover": "Lebah" },
-    { "id": "pair_103", "category": "Hewan & Alam", "civilian": "Buaya", "undercover": "Komodo" },
-    { "id": "pair_104", "category": "Hewan & Alam", "civilian": "Singa", "undercover": "Macan" },
-    { "id": "pair_105", "category": "Hewan & Alam", "civilian": "Gajah", "undercover": "Badak" },
-    { "id": "pair_106", "category": "Hewan & Alam", "civilian": "Paus", "undercover": "Lumba-lumba" },
-    { "id": "pair_107", "category": "Hewan & Alam", "civilian": "Elang", "undercover": "Burung Hantu" },
-    { "id": "pair_108", "category": "Hewan & Alam", "civilian": "Katak", "undercover": "Kodok" },
-    { "id": "pair_109", "category": "Hewan & Alam", "civilian": "Kura-kura", "undercover": "Penyu" },
-    { "id": "pair_110", "category": "Hewan & Alam", "civilian": "Padi", "undercover": "Jagung" },
-    { "id": "pair_111", "category": "Hewan & Alam", "civilian": "Mawar", "undercover": "Melati" },
-    { "id": "pair_112", "category": "Hewan & Alam", "civilian": "Kelapa", "undercover": "Pinang" },
-    { "id": "pair_113", "category": "Hewan & Alam", "civilian": "Hujan", "undercover": "Gerimis" },
-    { "id": "pair_114", "category": "Hewan & Alam", "civilian": "Petir", "undercover": "Kilat" },
-    { "id": "pair_115", "category": "Hewan & Alam", "civilian": "Sungai", "undercover": "Selokan" },
-    { "id": "pair_116", "category": "Transportasi & Teknologi", "civilian": "Sepeda", "undercover": "Skuter" },
-    { "id": "pair_117", "category": "Transportasi & Teknologi", "civilian": "Mobil", "undercover": "Truk" },
-    { "id": "pair_118", "category": "Transportasi & Teknologi", "civilian": "Bus", "undercover": "Angkot" },
-    { "id": "pair_119", "category": "Transportasi & Teknologi", "civilian": "Kereta", "undercover": "KRL" },
-    { "id": "pair_120", "category": "Transportasi & Teknologi", "civilian": "Kapal", "undercover": "Feri" },
-    { "id": "pair_121", "category": "Transportasi & Teknologi", "civilian": "Helikopter", "undercover": "Drone" },
-    { "id": "pair_122", "category": "Transportasi & Teknologi", "civilian": "Motor Bebek", "undercover": "Motor Matic" },
-    { "id": "pair_123", "category": "Transportasi & Teknologi", "civilian": "Mobil Listrik", "undercover": "Mobil Hybrid" },
-    { "id": "pair_124", "category": "Transportasi & Teknologi", "civilian": "Keyboard", "undercover": "Piano Digital" },
-    { "id": "pair_125", "category": "Transportasi & Teknologi", "civilian": "Headphone", "undercover": "Earphone" },
-    { "id": "pair_126", "category": "Transportasi & Teknologi", "civilian": "Wi-Fi", "undercover": "Bluetooth" },
-    { "id": "pair_127", "category": "Transportasi & Teknologi", "civilian": "Website", "undercover": "Aplikasi" },
-    { "id": "pair_128", "category": "Transportasi & Teknologi", "civilian": "Password", "undercover": "PIN" },
-    { "id": "pair_129", "category": "Transportasi & Teknologi", "civilian": "Kamera DSLR", "undercover": "Kamera Mirrorless" },
-    { "id": "pair_130", "category": "Transportasi & Teknologi", "civilian": "Flashdisk", "undercover": "Hard Disk Eksternal" },
-    { "id": "pair_131", "category": "Transportasi & Teknologi", "civilian": "Proyektor", "undercover": "Layar LED" },
-    { "id": "pair_132", "category": "Olahraga & Hiburan", "civilian": "Sepak Bola", "undercover": "Futsal" },
-    { "id": "pair_133", "category": "Olahraga & Hiburan", "civilian": "Basket", "undercover": "Bola Voli" },
-    { "id": "pair_134", "category": "Olahraga & Hiburan", "civilian": "Tenis", "undercover": "Badminton" },
-    { "id": "pair_135", "category": "Olahraga & Hiburan", "civilian": "Renang", "undercover": "Polo Air" },
-    { "id": "pair_136", "category": "Olahraga & Hiburan", "civilian": "Catur", "undercover": "Halma" },
-    { "id": "pair_137", "category": "Olahraga & Hiburan", "civilian": "Monopoli", "undercover": "Ular Tangga" },
-    { "id": "pair_138", "category": "Olahraga & Hiburan", "civilian": "Kartu Remi", "undercover": "UNO" },
-    { "id": "pair_139", "category": "Olahraga & Hiburan", "civilian": "Konser", "undercover": "Festival" },
-    { "id": "pair_140", "category": "Olahraga & Hiburan", "civilian": "Film", "undercover": "Serial" },
-    { "id": "pair_141", "category": "Olahraga & Hiburan", "civilian": "Komedi", "undercover": "Stand-up Comedy" },
-    { "id": "pair_142", "category": "Olahraga & Hiburan", "civilian": "Sulap", "undercover": "Ilusi" },
-    { "id": "pair_143", "category": "Olahraga & Hiburan", "civilian": "Bermain Gitar", "undercover": "Bermain Ukulele" },
-    { "id": "pair_144", "category": "Olahraga & Hiburan", "civilian": "Bersepeda", "undercover": "Skateboard" },
-    { "id": "pair_145", "category": "Olahraga & Hiburan", "civilian": "Tinju", "undercover": "Kickboxing" },
-    { "id": "pair_146", "category": "Olahraga & Hiburan", "civilian": "Lari", "undercover": "Jalan Cepat" },
-    { "id": "pair_147", "category": "Pendidikan & Kehidupan", "civilian": "Ujian", "undercover": "Kuis" },
-    { "id": "pair_148", "category": "Pendidikan & Kehidupan", "civilian": "Tugas", "undercover": "Proyek" },
-    { "id": "pair_149", "category": "Pendidikan & Kehidupan", "civilian": "Rapat", "undercover": "Presentasi" },
-    { "id": "pair_150", "category": "Pendidikan & Kehidupan", "civilian": "Beasiswa", "undercover": "Bantuan Pendidikan" },
-    { "id": "pair_151", "category": "Pendidikan & Kehidupan", "civilian": "Asrama", "undercover": "Kos" },
-    { "id": "pair_152", "category": "Pendidikan & Kehidupan", "civilian": "Wisuda", "undercover": "Perpisahan" },
-    { "id": "pair_153", "category": "Pendidikan & Kehidupan", "civilian": "Liburan", "undercover": "Cuti" },
-    { "id": "pair_154", "category": "Pendidikan & Kehidupan", "civilian": "Pernikahan", "undercover": "Pertunangan" },
-    { "id": "pair_155", "category": "Pendidikan & Kehidupan", "civilian": "Ulang Tahun", "undercover": "Hari Jadi" },
-    { "id": "pair_156", "category": "Pendidikan & Kehidupan", "civilian": "Belanja", "undercover": "Berburu Diskon" }
+    {
+      "id": "pair_001",
+      "category": "Makanan & Minuman",
+      "civilian": "Kopi Tubruk",
+      "undercover": "Es Kopi Susu"
+    },
+    {
+      "id": "pair_002",
+      "category": "Makanan & Minuman",
+      "civilian": "Bakso",
+      "undercover": "Mie Ayam"
+    },
+    {
+      "id": "pair_003",
+      "category": "Makanan & Minuman",
+      "civilian": "Sate Ayam",
+      "undercover": "Gulai Kambing"
+    },
+    {
+      "id": "pair_004",
+      "category": "Tempat Populer",
+      "civilian": "Pasar Malam",
+      "undercover": "Alun-Alun"
+    },
+    {
+      "id": "pair_005",
+      "category": "Tempat Populer",
+      "civilian": "Warkop",
+      "undercover": "Kafe"
+    },
+    {
+      "id": "pair_006",
+      "category": "Profesi & Hobi",
+      "civilian": "Fotografer",
+      "undercover": "Videografer"
+    },
+    {
+      "id": "pair_007",
+      "category": "Profesi & Hobi",
+      "civilian": "Barista",
+      "undercover": "Peracik Kopi"
+    },
+    {
+      "id": "pair_008",
+      "category": "Benda Sehari-hari",
+      "civilian": "Powerbank",
+      "undercover": "Charger"
+    },
+    {
+      "id": "pair_009",
+      "category": "Benda Sehari-hari",
+      "civilian": "Multimeter",
+      "undercover": "Obeng Tespen"
+    },
+    {
+      "id": "pair_010",
+      "category": "Makanan & Minuman",
+      "civilian": "Nasi Goreng",
+      "undercover": "Mie Goreng"
+    },
+    {
+      "id": "pair_011",
+      "category": "Makanan & Minuman",
+      "civilian": "Rendang",
+      "undercover": "Semur Daging"
+    },
+    {
+      "id": "pair_012",
+      "category": "Makanan & Minuman",
+      "civilian": "Soto Ayam",
+      "undercover": "Rawon"
+    },
+    {
+      "id": "pair_013",
+      "category": "Makanan & Minuman",
+      "civilian": "Gado-Gado",
+      "undercover": "Pecel"
+    },
+    {
+      "id": "pair_014",
+      "category": "Makanan & Minuman",
+      "civilian": "Ketoprak",
+      "undercover": "Karedok"
+    },
+    {
+      "id": "pair_015",
+      "category": "Makanan & Minuman",
+      "civilian": "Pempek",
+      "undercover": "Siomay"
+    },
+    {
+      "id": "pair_016",
+      "category": "Makanan & Minuman",
+      "civilian": "Martabak Telur",
+      "undercover": "Roti Canai"
+    },
+    {
+      "id": "pair_017",
+      "category": "Makanan & Minuman",
+      "civilian": "Martabak Manis",
+      "undercover": "Pukis"
+    },
+    {
+      "id": "pair_018",
+      "category": "Makanan & Minuman",
+      "civilian": "Gudeg",
+      "undercover": "Opor Ayam"
+    },
+    {
+      "id": "pair_019",
+      "category": "Makanan & Minuman",
+      "civilian": "Ayam Geprek",
+      "undercover": "Ayam Penyet"
+    },
+    {
+      "id": "pair_020",
+      "category": "Makanan & Minuman",
+      "civilian": "Nasi Padang",
+      "undercover": "Nasi Uduk"
+    },
+    {
+      "id": "pair_021",
+      "category": "Makanan & Minuman",
+      "civilian": "Rawon",
+      "undercover": "Konro"
+    },
+    {
+      "id": "pair_022",
+      "category": "Makanan & Minuman",
+      "civilian": "Sop Buntut",
+      "undercover": "Sop Iga"
+    },
+    {
+      "id": "pair_023",
+      "category": "Makanan & Minuman",
+      "civilian": "Seblak",
+      "undercover": "Cilok"
+    },
+    {
+      "id": "pair_024",
+      "category": "Makanan & Minuman",
+      "civilian": "Batagor",
+      "undercover": "Siomay"
+    },
+    {
+      "id": "pair_025",
+      "category": "Makanan & Minuman",
+      "civilian": "Lontong Sayur",
+      "undercover": "Ketupat Sayur"
+    },
+    {
+      "id": "pair_026",
+      "category": "Makanan & Minuman",
+      "civilian": "Serabi",
+      "undercover": "Apem"
+    },
+    {
+      "id": "pair_027",
+      "category": "Makanan & Minuman",
+      "civilian": "Klepon",
+      "undercover": "Onde-Onde"
+    },
+    {
+      "id": "pair_028",
+      "category": "Makanan & Minuman",
+      "civilian": "Es Campur",
+      "undercover": "Es Teler"
+    },
+    {
+      "id": "pair_029",
+      "category": "Makanan & Minuman",
+      "civilian": "Es Doger",
+      "undercover": "Es Cendol"
+    },
+    {
+      "id": "pair_030",
+      "category": "Makanan & Minuman",
+      "civilian": "Jus Alpukat",
+      "undercover": "Jus Mangga"
+    },
+    {
+      "id": "pair_031",
+      "category": "Makanan & Minuman",
+      "civilian": "Teh Tarik",
+      "undercover": "Thai Tea"
+    },
+    {
+      "id": "pair_032",
+      "category": "Makanan & Minuman",
+      "civilian": "Matcha Latte",
+      "undercover": "Green Tea Latte"
+    },
+    {
+      "id": "pair_033",
+      "category": "Makanan & Minuman",
+      "civilian": "Susu Jahe",
+      "undercover": "Wedang Uwuh"
+    },
+    {
+      "id": "pair_034",
+      "category": "Makanan & Minuman",
+      "civilian": "Donat",
+      "undercover": "Bomboloni"
+    },
+    {
+      "id": "pair_035",
+      "category": "Makanan & Minuman",
+      "civilian": "Brownies",
+      "undercover": "Bolu Cokelat"
+    },
+    {
+      "id": "pair_036",
+      "category": "Makanan & Minuman",
+      "civilian": "Pisang Goreng",
+      "undercover": "Pisang Molen"
+    },
+    {
+      "id": "pair_037",
+      "category": "Makanan & Minuman",
+      "civilian": "Keripik Singkong",
+      "undercover": "Keripik Kentang"
+    },
+    {
+      "id": "pair_038",
+      "category": "Makanan & Minuman",
+      "civilian": "Sosis Bakar",
+      "undercover": "Bakso Bakar"
+    },
+    {
+      "id": "pair_039",
+      "category": "Makanan & Minuman",
+      "civilian": "Pizza",
+      "undercover": "Martabak Telur"
+    },
+    {
+      "id": "pair_040",
+      "category": "Tempat Populer",
+      "civilian": "Pantai",
+      "undercover": "Danau"
+    },
+    {
+      "id": "pair_041",
+      "category": "Tempat Populer",
+      "civilian": "Gunung",
+      "undercover": "Bukit"
+    },
+    {
+      "id": "pair_042",
+      "category": "Tempat Populer",
+      "civilian": "Mall",
+      "undercover": "Pasar Tradisional"
+    },
+    {
+      "id": "pair_043",
+      "category": "Tempat Populer",
+      "civilian": "Perpustakaan",
+      "undercover": "Toko Buku"
+    },
+    {
+      "id": "pair_044",
+      "category": "Tempat Populer",
+      "civilian": "Museum",
+      "undercover": "Galeri Seni"
+    },
+    {
+      "id": "pair_045",
+      "category": "Tempat Populer",
+      "civilian": "Bandara",
+      "undercover": "Stasiun"
+    },
+    {
+      "id": "pair_046",
+      "category": "Tempat Populer",
+      "civilian": "Terminal",
+      "undercover": "Halte"
+    },
+    {
+      "id": "pair_047",
+      "category": "Tempat Populer",
+      "civilian": "Hotel",
+      "undercover": "Guest House"
+    },
+    {
+      "id": "pair_048",
+      "category": "Tempat Populer",
+      "civilian": "Rumah Sakit",
+      "undercover": "Klinik"
+    },
+    {
+      "id": "pair_049",
+      "category": "Tempat Populer",
+      "civilian": "Sekolah",
+      "undercover": "Kampus"
+    },
+    {
+      "id": "pair_050",
+      "category": "Tempat Populer",
+      "civilian": "Bioskop",
+      "undercover": "Teater"
+    },
+    {
+      "id": "pair_051",
+      "category": "Tempat Populer",
+      "civilian": "Kolam Renang",
+      "undercover": "Waterpark"
+    },
+    {
+      "id": "pair_052",
+      "category": "Tempat Populer",
+      "civilian": "Kebun Binatang",
+      "undercover": "Taman Safari"
+    },
+    {
+      "id": "pair_053",
+      "category": "Tempat Populer",
+      "civilian": "Taman Kota",
+      "undercover": "Hutan Kota"
+    },
+    {
+      "id": "pair_054",
+      "category": "Tempat Populer",
+      "civilian": "Studio Musik",
+      "undercover": "Ruang Karaoke"
+    },
+    {
+      "id": "pair_055",
+      "category": "Tempat Populer",
+      "civilian": "Lapangan Basket",
+      "undercover": "Lapangan Futsal"
+    },
+    {
+      "id": "pair_056",
+      "category": "Tempat Populer",
+      "civilian": "SPBU",
+      "undercover": "SPKLU"
+    },
+    {
+      "id": "pair_057",
+      "category": "Tempat Populer",
+      "civilian": "Minimarket",
+      "undercover": "Supermarket"
+    },
+    {
+      "id": "pair_058",
+      "category": "Tempat Populer",
+      "civilian": "Restoran",
+      "undercover": "Rumah Makan"
+    },
+    {
+      "id": "pair_059",
+      "category": "Tempat Populer",
+      "civilian": "Kantor Pos",
+      "undercover": "Ekspedisi"
+    },
+    {
+      "id": "pair_060",
+      "category": "Profesi & Hobi",
+      "civilian": "Dokter",
+      "undercover": "Perawat"
+    },
+    {
+      "id": "pair_061",
+      "category": "Profesi & Hobi",
+      "civilian": "Guru",
+      "undercover": "Dosen"
+    },
+    {
+      "id": "pair_062",
+      "category": "Profesi & Hobi",
+      "civilian": "Polisi",
+      "undercover": "Satpam"
+    },
+    {
+      "id": "pair_063",
+      "category": "Profesi & Hobi",
+      "civilian": "Pilot",
+      "undercover": "Pramugari"
+    },
+    {
+      "id": "pair_064",
+      "category": "Profesi & Hobi",
+      "civilian": "Koki",
+      "undercover": "Juru Roti"
+    },
+    {
+      "id": "pair_065",
+      "category": "Profesi & Hobi",
+      "civilian": "Programmer",
+      "undercover": "Desainer UI"
+    },
+    {
+      "id": "pair_066",
+      "category": "Profesi & Hobi",
+      "civilian": "Penulis",
+      "undercover": "Editor"
+    },
+    {
+      "id": "pair_067",
+      "category": "Profesi & Hobi",
+      "civilian": "Penyanyi",
+      "undercover": "Musisi"
+    },
+    {
+      "id": "pair_068",
+      "category": "Profesi & Hobi",
+      "civilian": "Aktor",
+      "undercover": "Presenter"
+    },
+    {
+      "id": "pair_069",
+      "category": "Profesi & Hobi",
+      "civilian": "Arsitek",
+      "undercover": "Insinyur Sipil"
+    },
+    {
+      "id": "pair_070",
+      "category": "Profesi & Hobi",
+      "civilian": "Petani",
+      "undercover": "Peternak"
+    },
+    {
+      "id": "pair_071",
+      "category": "Profesi & Hobi",
+      "civilian": "Nelayan",
+      "undercover": "Penyelam"
+    },
+    {
+      "id": "pair_072",
+      "category": "Profesi & Hobi",
+      "civilian": "Pelukis",
+      "undercover": "Ilustrator"
+    },
+    {
+      "id": "pair_073",
+      "category": "Profesi & Hobi",
+      "civilian": "YouTuber",
+      "undercover": "Streamer"
+    },
+    {
+      "id": "pair_074",
+      "category": "Profesi & Hobi",
+      "civilian": "Pemain Sepak Bola",
+      "undercover": "Wasit"
+    },
+    {
+      "id": "pair_075",
+      "category": "Profesi & Hobi",
+      "civilian": "Pebulu Tangkis",
+      "undercover": "Petenis"
+    },
+    {
+      "id": "pair_076",
+      "category": "Profesi & Hobi",
+      "civilian": "Fotografi",
+      "undercover": "Videografi"
+    },
+    {
+      "id": "pair_077",
+      "category": "Profesi & Hobi",
+      "civilian": "Memancing",
+      "undercover": "Berburu"
+    },
+    {
+      "id": "pair_078",
+      "category": "Profesi & Hobi",
+      "civilian": "Berkemah",
+      "undercover": "Mendaki"
+    },
+    {
+      "id": "pair_079",
+      "category": "Profesi & Hobi",
+      "civilian": "Merajut",
+      "undercover": "Menjahit"
+    },
+    {
+      "id": "pair_080",
+      "category": "Benda Sehari-hari",
+      "civilian": "Laptop",
+      "undercover": "Tablet"
+    },
+    {
+      "id": "pair_081",
+      "category": "Benda Sehari-hari",
+      "civilian": "Ponsel",
+      "undercover": "Smartwatch"
+    },
+    {
+      "id": "pair_082",
+      "category": "Benda Sehari-hari",
+      "civilian": "Televisi",
+      "undercover": "Monitor"
+    },
+    {
+      "id": "pair_083",
+      "category": "Benda Sehari-hari",
+      "civilian": "Kulkas",
+      "undercover": "Freezer"
+    },
+    {
+      "id": "pair_084",
+      "category": "Benda Sehari-hari",
+      "civilian": "Kipas Angin",
+      "undercover": "AC"
+    },
+    {
+      "id": "pair_085",
+      "category": "Benda Sehari-hari",
+      "civilian": "Kompor Gas",
+      "undercover": "Kompor Listrik"
+    },
+    {
+      "id": "pair_086",
+      "category": "Benda Sehari-hari",
+      "civilian": "Panci",
+      "undercover": "Wajan"
+    },
+    {
+      "id": "pair_087",
+      "category": "Benda Sehari-hari",
+      "civilian": "Sendok",
+      "undercover": "Garpu"
+    },
+    {
+      "id": "pair_088",
+      "category": "Benda Sehari-hari",
+      "civilian": "Gelas",
+      "undercover": "Cangkir"
+    },
+    {
+      "id": "pair_089",
+      "category": "Benda Sehari-hari",
+      "civilian": "Kasur",
+      "undercover": "Sofa"
+    },
+    {
+      "id": "pair_090",
+      "category": "Benda Sehari-hari",
+      "civilian": "Bantal",
+      "undercover": "Guling"
+    },
+    {
+      "id": "pair_091",
+      "category": "Benda Sehari-hari",
+      "civilian": "Sapu",
+      "undercover": "Pel"
+    },
+    {
+      "id": "pair_092",
+      "category": "Benda Sehari-hari",
+      "civilian": "Ember",
+      "undercover": "Baskom"
+    },
+    {
+      "id": "pair_093",
+      "category": "Benda Sehari-hari",
+      "civilian": "Payung",
+      "undercover": "Jas Hujan"
+    },
+    {
+      "id": "pair_094",
+      "category": "Benda Sehari-hari",
+      "civilian": "Koper",
+      "undercover": "Ransel"
+    },
+    {
+      "id": "pair_095",
+      "category": "Benda Sehari-hari",
+      "civilian": "Dompet",
+      "undercover": "Tempat Kartu"
+    },
+    {
+      "id": "pair_096",
+      "category": "Benda Sehari-hari",
+      "civilian": "Kacamata",
+      "undercover": "Lensa Kontak"
+    },
+    {
+      "id": "pair_097",
+      "category": "Benda Sehari-hari",
+      "civilian": "Jam Dinding",
+      "undercover": "Jam Tangan"
+    },
+    {
+      "id": "pair_098",
+      "category": "Benda Sehari-hari",
+      "civilian": "Printer",
+      "undercover": "Scanner"
+    },
+    {
+      "id": "pair_099",
+      "category": "Benda Sehari-hari",
+      "civilian": "Mouse",
+      "undercover": "Touchpad"
+    },
+    {
+      "id": "pair_100",
+      "category": "Hewan & Alam",
+      "civilian": "Kucing",
+      "undercover": "Anjing"
+    },
+    {
+      "id": "pair_101",
+      "category": "Hewan & Alam",
+      "civilian": "Kelinci",
+      "undercover": "Hamster"
+    },
+    {
+      "id": "pair_102",
+      "category": "Hewan & Alam",
+      "civilian": "Kupu-kupu",
+      "undercover": "Lebah"
+    },
+    {
+      "id": "pair_103",
+      "category": "Hewan & Alam",
+      "civilian": "Buaya",
+      "undercover": "Komodo"
+    },
+    {
+      "id": "pair_104",
+      "category": "Hewan & Alam",
+      "civilian": "Singa",
+      "undercover": "Macan"
+    },
+    {
+      "id": "pair_105",
+      "category": "Hewan & Alam",
+      "civilian": "Gajah",
+      "undercover": "Badak"
+    },
+    {
+      "id": "pair_106",
+      "category": "Hewan & Alam",
+      "civilian": "Paus",
+      "undercover": "Lumba-lumba"
+    },
+    {
+      "id": "pair_107",
+      "category": "Hewan & Alam",
+      "civilian": "Elang",
+      "undercover": "Burung Hantu"
+    },
+    {
+      "id": "pair_108",
+      "category": "Hewan & Alam",
+      "civilian": "Katak",
+      "undercover": "Kodok"
+    },
+    {
+      "id": "pair_109",
+      "category": "Hewan & Alam",
+      "civilian": "Kura-kura",
+      "undercover": "Penyu"
+    },
+    {
+      "id": "pair_110",
+      "category": "Hewan & Alam",
+      "civilian": "Padi",
+      "undercover": "Jagung"
+    },
+    {
+      "id": "pair_111",
+      "category": "Hewan & Alam",
+      "civilian": "Mawar",
+      "undercover": "Melati"
+    },
+    {
+      "id": "pair_112",
+      "category": "Hewan & Alam",
+      "civilian": "Kelapa",
+      "undercover": "Pinang"
+    },
+    {
+      "id": "pair_113",
+      "category": "Hewan & Alam",
+      "civilian": "Hujan",
+      "undercover": "Gerimis"
+    },
+    {
+      "id": "pair_114",
+      "category": "Hewan & Alam",
+      "civilian": "Petir",
+      "undercover": "Kilat"
+    },
+    {
+      "id": "pair_115",
+      "category": "Hewan & Alam",
+      "civilian": "Sungai",
+      "undercover": "Selokan"
+    },
+    {
+      "id": "pair_116",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Sepeda",
+      "undercover": "Skuter"
+    },
+    {
+      "id": "pair_117",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Mobil",
+      "undercover": "Truk"
+    },
+    {
+      "id": "pair_118",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Bus",
+      "undercover": "Angkot"
+    },
+    {
+      "id": "pair_119",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Kereta",
+      "undercover": "KRL"
+    },
+    {
+      "id": "pair_120",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Kapal",
+      "undercover": "Feri"
+    },
+    {
+      "id": "pair_121",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Helikopter",
+      "undercover": "Drone"
+    },
+    {
+      "id": "pair_122",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Motor Bebek",
+      "undercover": "Motor Matic"
+    },
+    {
+      "id": "pair_123",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Mobil Listrik",
+      "undercover": "Mobil Hybrid"
+    },
+    {
+      "id": "pair_124",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Keyboard",
+      "undercover": "Piano Digital"
+    },
+    {
+      "id": "pair_125",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Headphone",
+      "undercover": "Earphone"
+    },
+    {
+      "id": "pair_126",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Wi-Fi",
+      "undercover": "Bluetooth"
+    },
+    {
+      "id": "pair_127",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Website",
+      "undercover": "Aplikasi"
+    },
+    {
+      "id": "pair_128",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Password",
+      "undercover": "PIN"
+    },
+    {
+      "id": "pair_129",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Kamera DSLR",
+      "undercover": "Kamera Mirrorless"
+    },
+    {
+      "id": "pair_130",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Flashdisk",
+      "undercover": "Hard Disk Eksternal"
+    },
+    {
+      "id": "pair_131",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Proyektor",
+      "undercover": "Layar LED"
+    },
+    {
+      "id": "pair_132",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Sepak Bola",
+      "undercover": "Futsal"
+    },
+    {
+      "id": "pair_133",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Basket",
+      "undercover": "Bola Voli"
+    },
+    {
+      "id": "pair_134",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Tenis",
+      "undercover": "Badminton"
+    },
+    {
+      "id": "pair_135",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Renang",
+      "undercover": "Polo Air"
+    },
+    {
+      "id": "pair_136",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Catur",
+      "undercover": "Halma"
+    },
+    {
+      "id": "pair_137",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Monopoli",
+      "undercover": "Ular Tangga"
+    },
+    {
+      "id": "pair_138",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Kartu Remi",
+      "undercover": "UNO"
+    },
+    {
+      "id": "pair_139",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Konser",
+      "undercover": "Festival"
+    },
+    {
+      "id": "pair_140",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Film",
+      "undercover": "Serial"
+    },
+    {
+      "id": "pair_141",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Komedi",
+      "undercover": "Stand-up Comedy"
+    },
+    {
+      "id": "pair_142",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Sulap",
+      "undercover": "Ilusi"
+    },
+    {
+      "id": "pair_143",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Bermain Gitar",
+      "undercover": "Bermain Ukulele"
+    },
+    {
+      "id": "pair_144",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Bersepeda",
+      "undercover": "Skateboard"
+    },
+    {
+      "id": "pair_145",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Tinju",
+      "undercover": "Kickboxing"
+    },
+    {
+      "id": "pair_146",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Lari",
+      "undercover": "Jalan Cepat"
+    },
+    {
+      "id": "pair_147",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Ujian",
+      "undercover": "Kuis"
+    },
+    {
+      "id": "pair_148",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Tugas",
+      "undercover": "Proyek"
+    },
+    {
+      "id": "pair_149",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Rapat",
+      "undercover": "Presentasi"
+    },
+    {
+      "id": "pair_150",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Beasiswa",
+      "undercover": "Bantuan Pendidikan"
+    },
+    {
+      "id": "pair_151",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Asrama",
+      "undercover": "Kos"
+    },
+    {
+      "id": "pair_152",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Wisuda",
+      "undercover": "Perpisahan"
+    },
+    {
+      "id": "pair_153",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Liburan",
+      "undercover": "Cuti"
+    },
+    {
+      "id": "pair_154",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Pernikahan",
+      "undercover": "Pertunangan"
+    },
+    {
+      "id": "pair_155",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Ulang Tahun",
+      "undercover": "Hari Jadi"
+    },
+    {
+      "id": "pair_156",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Belanja",
+      "undercover": "Berburu Diskon"
+    },
+    {
+      "id": "pair_157",
+      "category": "Makanan & Minuman",
+      "civilian": "Sate Padang",
+      "undercover": "Sate Madura"
+    },
+    {
+      "id": "pair_158",
+      "category": "Makanan & Minuman",
+      "civilian": "Ayam Bakar",
+      "undercover": "Ikan Bakar"
+    },
+    {
+      "id": "pair_159",
+      "category": "Makanan & Minuman",
+      "civilian": "Ikan Goreng",
+      "undercover": "Ayam Goreng"
+    },
+    {
+      "id": "pair_160",
+      "category": "Makanan & Minuman",
+      "civilian": "Mie Rebus",
+      "undercover": "Mie Kuah"
+    },
+    {
+      "id": "pair_161",
+      "category": "Makanan & Minuman",
+      "civilian": "Mie Instan",
+      "undercover": "Mie Telur"
+    },
+    {
+      "id": "pair_162",
+      "category": "Makanan & Minuman",
+      "civilian": "Bubur Ayam",
+      "undercover": "Bubur Kacang Hijau"
+    },
+    {
+      "id": "pair_163",
+      "category": "Makanan & Minuman",
+      "civilian": "Nasi Kuning",
+      "undercover": "Nasi Liwet"
+    },
+    {
+      "id": "pair_164",
+      "category": "Makanan & Minuman",
+      "civilian": "Nasi Kebuli",
+      "undercover": "Nasi Briyani"
+    },
+    {
+      "id": "pair_165",
+      "category": "Makanan & Minuman",
+      "civilian": "Sambal Terasi",
+      "undercover": "Sambal Matah"
+    },
+    {
+      "id": "pair_166",
+      "category": "Makanan & Minuman",
+      "civilian": "Sambal Kecap",
+      "undercover": "Sambal Bawang"
+    },
+    {
+      "id": "pair_167",
+      "category": "Makanan & Minuman",
+      "civilian": "Tempe Mendoan",
+      "undercover": "Tahu Goreng"
+    },
+    {
+      "id": "pair_168",
+      "category": "Makanan & Minuman",
+      "civilian": "Tahu Bulat",
+      "undercover": "Tahu Sumedang"
+    },
+    {
+      "id": "pair_169",
+      "category": "Makanan & Minuman",
+      "civilian": "Cireng",
+      "undercover": "Cimol"
+    },
+    {
+      "id": "pair_170",
+      "category": "Makanan & Minuman",
+      "civilian": "Risol",
+      "undercover": "Pastel"
+    },
+    {
+      "id": "pair_171",
+      "category": "Makanan & Minuman",
+      "civilian": "Lumpia",
+      "undercover": "Martabak Telur"
+    },
+    {
+      "id": "pair_172",
+      "category": "Makanan & Minuman",
+      "civilian": "Bakwan",
+      "undercover": "Perkedel"
+    },
+    {
+      "id": "pair_173",
+      "category": "Makanan & Minuman",
+      "civilian": "Rendang",
+      "undercover": "Dendeng"
+    },
+    {
+      "id": "pair_174",
+      "category": "Makanan & Minuman",
+      "civilian": "Ayam Rica-Rica",
+      "undercover": "Ayam Woku"
+    },
+    {
+      "id": "pair_175",
+      "category": "Makanan & Minuman",
+      "civilian": "Ikan Lele",
+      "undercover": "Ikan Gurame"
+    },
+    {
+      "id": "pair_176",
+      "category": "Makanan & Minuman",
+      "civilian": "Kepiting",
+      "undercover": "Udang"
+    },
+    {
+      "id": "pair_177",
+      "category": "Makanan & Minuman",
+      "civilian": "Kerang",
+      "undercover": "Cumi-Cumi"
+    },
+    {
+      "id": "pair_178",
+      "category": "Makanan & Minuman",
+      "civilian": "Sushi",
+      "undercover": "Onigiri"
+    },
+    {
+      "id": "pair_179",
+      "category": "Makanan & Minuman",
+      "civilian": "Ramen",
+      "undercover": "Udon"
+    },
+    {
+      "id": "pair_180",
+      "category": "Makanan & Minuman",
+      "civilian": "Dimsum",
+      "undercover": "Gyoza"
+    },
+    {
+      "id": "pair_181",
+      "category": "Makanan & Minuman",
+      "civilian": "Takoyaki",
+      "undercover": "Okonomiyaki"
+    },
+    {
+      "id": "pair_182",
+      "category": "Makanan & Minuman",
+      "civilian": "Burger",
+      "undercover": "Hot Dog"
+    },
+    {
+      "id": "pair_183",
+      "category": "Makanan & Minuman",
+      "civilian": "Spageti",
+      "undercover": "Fettuccine"
+    },
+    {
+      "id": "pair_184",
+      "category": "Makanan & Minuman",
+      "civilian": "Lasagna",
+      "undercover": "Pizza"
+    },
+    {
+      "id": "pair_185",
+      "category": "Makanan & Minuman",
+      "civilian": "Steak",
+      "undercover": "Barbeku"
+    },
+    {
+      "id": "pair_186",
+      "category": "Makanan & Minuman",
+      "civilian": "Sereal",
+      "undercover": "Granola"
+    },
+    {
+      "id": "pair_187",
+      "category": "Makanan & Minuman",
+      "civilian": "Yogurt",
+      "undercover": "Puding"
+    },
+    {
+      "id": "pair_188",
+      "category": "Makanan & Minuman",
+      "civilian": "Es Krim",
+      "undercover": "Gelato"
+    },
+    {
+      "id": "pair_189",
+      "category": "Makanan & Minuman",
+      "civilian": "Milkshake",
+      "undercover": "Smoothie"
+    },
+    {
+      "id": "pair_190",
+      "category": "Makanan & Minuman",
+      "civilian": "Kopi Hitam",
+      "undercover": "Americano"
+    },
+    {
+      "id": "pair_191",
+      "category": "Makanan & Minuman",
+      "civilian": "Cappuccino",
+      "undercover": "Latte"
+    },
+    {
+      "id": "pair_192",
+      "category": "Makanan & Minuman",
+      "civilian": "Espresso",
+      "undercover": "Ristretto"
+    },
+    {
+      "id": "pair_193",
+      "category": "Makanan & Minuman",
+      "civilian": "Air Mineral",
+      "undercover": "Air Soda"
+    },
+    {
+      "id": "pair_194",
+      "category": "Makanan & Minuman",
+      "civilian": "Jus Jeruk",
+      "undercover": "Jus Lemon"
+    },
+    {
+      "id": "pair_195",
+      "category": "Makanan & Minuman",
+      "civilian": "Teh Hijau",
+      "undercover": "Teh Melati"
+    },
+    {
+      "id": "pair_196",
+      "category": "Makanan & Minuman",
+      "civilian": "Cokelat Panas",
+      "undercover": "Susu Cokelat"
+    },
+    {
+      "id": "pair_197",
+      "category": "Tempat & Bangunan",
+      "civilian": "Pantai",
+      "undercover": "Pulau"
+    },
+    {
+      "id": "pair_198",
+      "category": "Tempat & Bangunan",
+      "civilian": "Air Terjun",
+      "undercover": "Sungai"
+    },
+    {
+      "id": "pair_199",
+      "category": "Tempat & Bangunan",
+      "civilian": "Goa",
+      "undercover": "Terowongan"
+    },
+    {
+      "id": "pair_200",
+      "category": "Tempat & Bangunan",
+      "civilian": "Hutan",
+      "undercover": "Perkebunan"
+    },
+    {
+      "id": "pair_201",
+      "category": "Tempat & Bangunan",
+      "civilian": "Kebun Raya",
+      "undercover": "Taman Bunga"
+    },
+    {
+      "id": "pair_202",
+      "category": "Tempat & Bangunan",
+      "civilian": "Stadion",
+      "undercover": "GOR"
+    },
+    {
+      "id": "pair_203",
+      "category": "Tempat & Bangunan",
+      "civilian": "Gedung Bioskop",
+      "undercover": "Gedung Pertunjukan"
+    },
+    {
+      "id": "pair_204",
+      "category": "Tempat & Bangunan",
+      "civilian": "Rest Area",
+      "undercover": "SPBU"
+    },
+    {
+      "id": "pair_205",
+      "category": "Tempat & Bangunan",
+      "civilian": "Pelabuhan",
+      "undercover": "Dermaga"
+    },
+    {
+      "id": "pair_206",
+      "category": "Tempat & Bangunan",
+      "civilian": "Apartemen",
+      "undercover": "Rumah Susun"
+    },
+    {
+      "id": "pair_207",
+      "category": "Tempat & Bangunan",
+      "civilian": "Villa",
+      "undercover": "Resor"
+    },
+    {
+      "id": "pair_208",
+      "category": "Tempat & Bangunan",
+      "civilian": "Pabrik",
+      "undercover": "Gudang"
+    },
+    {
+      "id": "pair_209",
+      "category": "Tempat & Bangunan",
+      "civilian": "Kantor",
+      "undercover": "Coworking Space"
+    },
+    {
+      "id": "pair_210",
+      "category": "Tempat & Bangunan",
+      "civilian": "Balai Desa",
+      "undercover": "Kantor Kecamatan"
+    },
+    {
+      "id": "pair_211",
+      "category": "Tempat & Bangunan",
+      "civilian": "Masjid",
+      "undercover": "Mushola"
+    },
+    {
+      "id": "pair_212",
+      "category": "Tempat & Bangunan",
+      "civilian": "Candi",
+      "undercover": "Pura"
+    },
+    {
+      "id": "pair_213",
+      "category": "Tempat & Bangunan",
+      "civilian": "Kastil",
+      "undercover": "Istana"
+    },
+    {
+      "id": "pair_214",
+      "category": "Tempat & Bangunan",
+      "civilian": "Penjara",
+      "undercover": "Kantor Polisi"
+    },
+    {
+      "id": "pair_215",
+      "category": "Tempat & Bangunan",
+      "civilian": "Toko Elektronik",
+      "undercover": "Toko Komputer"
+    },
+    {
+      "id": "pair_216",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Dokter Gigi",
+      "undercover": "Dokter Umum"
+    },
+    {
+      "id": "pair_217",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Apoteker",
+      "undercover": "Dokter"
+    },
+    {
+      "id": "pair_218",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Pilot",
+      "undercover": "Masinis"
+    },
+    {
+      "id": "pair_219",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Sopir",
+      "undercover": "Kurir"
+    },
+    {
+      "id": "pair_220",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Koki",
+      "undercover": "Pelayan"
+    },
+    {
+      "id": "pair_221",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Hakim",
+      "undercover": "Pengacara"
+    },
+    {
+      "id": "pair_222",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Wartawan",
+      "undercover": "Reporter"
+    },
+    {
+      "id": "pair_223",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Animator",
+      "undercover": "Ilustrator"
+    },
+    {
+      "id": "pair_224",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Akuntan",
+      "undercover": "Kasir"
+    },
+    {
+      "id": "pair_225",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Montir",
+      "undercover": "Teknisi"
+    },
+    {
+      "id": "pair_226",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Petugas Pemadam",
+      "undercover": "Tim SAR"
+    },
+    {
+      "id": "pair_227",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Penjahit",
+      "undercover": "Desainer Busana"
+    },
+    {
+      "id": "pair_228",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Penyiar Radio",
+      "undercover": "Presenter TV"
+    },
+    {
+      "id": "pair_229",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Penari",
+      "undercover": "Koreografer"
+    },
+    {
+      "id": "pair_230",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Pesulap",
+      "undercover": "Badut"
+    },
+    {
+      "id": "pair_231",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Pendaki",
+      "undercover": "Penjelajah"
+    },
+    {
+      "id": "pair_232",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Berkebun",
+      "undercover": "Bertani"
+    },
+    {
+      "id": "pair_233",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Memasak",
+      "undercover": "Memanggang"
+    },
+    {
+      "id": "pair_234",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Berenang",
+      "undercover": "Menyelam"
+    },
+    {
+      "id": "pair_235",
+      "category": "Profesi & Aktivitas",
+      "civilian": "Joging",
+      "undercover": "Maraton"
+    },
+    {
+      "id": "pair_236",
+      "category": "Benda & Peralatan",
+      "civilian": "Kunci",
+      "undercover": "Gembok"
+    },
+    {
+      "id": "pair_237",
+      "category": "Benda & Peralatan",
+      "civilian": "Pisau",
+      "undercover": "Gunting"
+    },
+    {
+      "id": "pair_238",
+      "category": "Benda & Peralatan",
+      "civilian": "Palu",
+      "undercover": "Obeng"
+    },
+    {
+      "id": "pair_239",
+      "category": "Benda & Peralatan",
+      "civilian": "Tang",
+      "undercover": "Kunci Inggris"
+    },
+    {
+      "id": "pair_240",
+      "category": "Benda & Peralatan",
+      "civilian": "Penggaris",
+      "undercover": "Meteran"
+    },
+    {
+      "id": "pair_241",
+      "category": "Benda & Peralatan",
+      "civilian": "Pensil",
+      "undercover": "Pulpen"
+    },
+    {
+      "id": "pair_242",
+      "category": "Benda & Peralatan",
+      "civilian": "Spidol",
+      "undercover": "Krayon"
+    },
+    {
+      "id": "pair_243",
+      "category": "Benda & Peralatan",
+      "civilian": "Buku Catatan",
+      "undercover": "Buku Harian"
+    },
+    {
+      "id": "pair_244",
+      "category": "Benda & Peralatan",
+      "civilian": "Kertas",
+      "undercover": "Karton"
+    },
+    {
+      "id": "pair_245",
+      "category": "Benda & Peralatan",
+      "civilian": "Lem",
+      "undercover": "Selotip"
+    },
+    {
+      "id": "pair_246",
+      "category": "Benda & Peralatan",
+      "civilian": "Botol",
+      "undercover": "Termos"
+    },
+    {
+      "id": "pair_247",
+      "category": "Benda & Peralatan",
+      "civilian": "Piring",
+      "undercover": "Mangkuk"
+    },
+    {
+      "id": "pair_248",
+      "category": "Benda & Peralatan",
+      "civilian": "Talenan",
+      "undercover": "Nampan"
+    },
+    {
+      "id": "pair_249",
+      "category": "Benda & Peralatan",
+      "civilian": "Rice Cooker",
+      "undercover": "Slow Cooker"
+    },
+    {
+      "id": "pair_250",
+      "category": "Benda & Peralatan",
+      "civilian": "Blender",
+      "undercover": "Mixer"
+    },
+    {
+      "id": "pair_251",
+      "category": "Benda & Peralatan",
+      "civilian": "Setrika",
+      "undercover": "Steamer"
+    },
+    {
+      "id": "pair_252",
+      "category": "Benda & Peralatan",
+      "civilian": "Mesin Cuci",
+      "undercover": "Mesin Pengering"
+    },
+    {
+      "id": "pair_253",
+      "category": "Benda & Peralatan",
+      "civilian": "Vacuum Cleaner",
+      "undercover": "Air Purifier"
+    },
+    {
+      "id": "pair_254",
+      "category": "Benda & Peralatan",
+      "civilian": "Senter",
+      "undercover": "Lampu Darurat"
+    },
+    {
+      "id": "pair_255",
+      "category": "Benda & Peralatan",
+      "civilian": "Lilin",
+      "undercover": "Lampu Minyak"
+    },
+    {
+      "id": "pair_256",
+      "category": "Hewan & Alam",
+      "civilian": "Harimau",
+      "undercover": "Macan Tutul"
+    },
+    {
+      "id": "pair_257",
+      "category": "Hewan & Alam",
+      "civilian": "Serigala",
+      "undercover": "Rubah"
+    },
+    {
+      "id": "pair_258",
+      "category": "Hewan & Alam",
+      "civilian": "Kuda",
+      "undercover": "Keledai"
+    },
+    {
+      "id": "pair_259",
+      "category": "Hewan & Alam",
+      "civilian": "Sapi",
+      "undercover": "Kerbau"
+    },
+    {
+      "id": "pair_260",
+      "category": "Hewan & Alam",
+      "civilian": "Kambing",
+      "undercover": "Domba"
+    },
+    {
+      "id": "pair_261",
+      "category": "Hewan & Alam",
+      "civilian": "Ayam",
+      "undercover": "Bebek"
+    },
+    {
+      "id": "pair_262",
+      "category": "Hewan & Alam",
+      "civilian": "Angsa",
+      "undercover": "Kalkun"
+    },
+    {
+      "id": "pair_263",
+      "category": "Hewan & Alam",
+      "civilian": "Burung Merak",
+      "undercover": "Burung Cendrawasih"
+    },
+    {
+      "id": "pair_264",
+      "category": "Hewan & Alam",
+      "civilian": "Ular",
+      "undercover": "Biawak"
+    },
+    {
+      "id": "pair_265",
+      "category": "Hewan & Alam",
+      "civilian": "Cicak",
+      "undercover": "Tokek"
+    },
+    {
+      "id": "pair_266",
+      "category": "Hewan & Alam",
+      "civilian": "Kelelawar",
+      "undercover": "Tupai"
+    },
+    {
+      "id": "pair_267",
+      "category": "Hewan & Alam",
+      "civilian": "Gurita",
+      "undercover": "Sotong"
+    },
+    {
+      "id": "pair_268",
+      "category": "Hewan & Alam",
+      "civilian": "Hiu",
+      "undercover": "Pari"
+    },
+    {
+      "id": "pair_269",
+      "category": "Hewan & Alam",
+      "civilian": "Kuda Laut",
+      "undercover": "Bintang Laut"
+    },
+    {
+      "id": "pair_270",
+      "category": "Hewan & Alam",
+      "civilian": "Teratai",
+      "undercover": "Anggrek"
+    },
+    {
+      "id": "pair_271",
+      "category": "Hewan & Alam",
+      "civilian": "Bambu",
+      "undercover": "Rotan"
+    },
+    {
+      "id": "pair_272",
+      "category": "Hewan & Alam",
+      "civilian": "Gunung Berapi",
+      "undercover": "Gunung Es"
+    },
+    {
+      "id": "pair_273",
+      "category": "Hewan & Alam",
+      "civilian": "Kabut",
+      "undercover": "Awan"
+    },
+    {
+      "id": "pair_274",
+      "category": "Hewan & Alam",
+      "civilian": "Embun",
+      "undercover": "Gerimis"
+    },
+    {
+      "id": "pair_275",
+      "category": "Hewan & Alam",
+      "civilian": "Gempa Bumi",
+      "undercover": "Letusan Gunung"
+    },
+    {
+      "id": "pair_276",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Sepeda Motor",
+      "undercover": "Sepeda Listrik"
+    },
+    {
+      "id": "pair_277",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Mobil Sedan",
+      "undercover": "Mobil SUV"
+    },
+    {
+      "id": "pair_278",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Mobil Balap",
+      "undercover": "Go-Kart"
+    },
+    {
+      "id": "pair_279",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Kereta Cepat",
+      "undercover": "Kereta Komuter"
+    },
+    {
+      "id": "pair_280",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Kapal Pesiar",
+      "undercover": "Kapal Feri"
+    },
+    {
+      "id": "pair_281",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Becak",
+      "undercover": "Delman"
+    },
+    {
+      "id": "pair_282",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Ojek",
+      "undercover": "Taksi"
+    },
+    {
+      "id": "pair_283",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Skateboard",
+      "undercover": "Sepatu Roda"
+    },
+    {
+      "id": "pair_284",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Lift",
+      "undercover": "Eskalator"
+    },
+    {
+      "id": "pair_285",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Mesin ATM",
+      "undercover": "Mesin EDC"
+    },
+    {
+      "id": "pair_286",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Laptop Gaming",
+      "undercover": "PC Gaming"
+    },
+    {
+      "id": "pair_287",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Smart TV",
+      "undercover": "Android TV Box"
+    },
+    {
+      "id": "pair_288",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Konsol Game",
+      "undercover": "PC"
+    },
+    {
+      "id": "pair_289",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Router",
+      "undercover": "Modem"
+    },
+    {
+      "id": "pair_290",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Aplikasi Chat",
+      "undercover": "Aplikasi Email"
+    },
+    {
+      "id": "pair_291",
+      "category": "Transportasi & Teknologi",
+      "civilian": "QR Code",
+      "undercover": "Barcode"
+    },
+    {
+      "id": "pair_292",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Website",
+      "undercover": "Blog"
+    },
+    {
+      "id": "pair_293",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Cloud Storage",
+      "undercover": "Hard Disk"
+    },
+    {
+      "id": "pair_294",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Kecerdasan Buatan",
+      "undercover": "Robot"
+    },
+    {
+      "id": "pair_295",
+      "category": "Transportasi & Teknologi",
+      "civilian": "Virtual Reality",
+      "undercover": "Augmented Reality"
+    },
+    {
+      "id": "pair_296",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Bulu Tangkis",
+      "undercover": "Tenis Meja"
+    },
+    {
+      "id": "pair_297",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Bola Voli",
+      "undercover": "Bola Tangan"
+    },
+    {
+      "id": "pair_298",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Rugbi",
+      "undercover": "American Football"
+    },
+    {
+      "id": "pair_299",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Balap Sepeda",
+      "undercover": "Balap Motor"
+    },
+    {
+      "id": "pair_300",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Panahan",
+      "undercover": "Menembak"
+    },
+    {
+      "id": "pair_301",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Senam",
+      "undercover": "Yoga"
+    },
+    {
+      "id": "pair_302",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Selancar",
+      "undercover": "Skateboard"
+    },
+    {
+      "id": "pair_303",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Panjat Tebing",
+      "undercover": "Parkour"
+    },
+    {
+      "id": "pair_304",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Lompat Jauh",
+      "undercover": "Lompat Tinggi"
+    },
+    {
+      "id": "pair_305",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Sepak Bola Pantai",
+      "undercover": "Futsal"
+    },
+    {
+      "id": "pair_306",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Drama",
+      "undercover": "Musikal"
+    },
+    {
+      "id": "pair_307",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Anime",
+      "undercover": "Kartun"
+    },
+    {
+      "id": "pair_308",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Podcast",
+      "undercover": "Radio"
+    },
+    {
+      "id": "pair_309",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Komik",
+      "undercover": "Novel Grafis"
+    },
+    {
+      "id": "pair_310",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Board Game",
+      "undercover": "Video Game"
+    },
+    {
+      "id": "pair_311",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Festival Musik",
+      "undercover": "Konser"
+    },
+    {
+      "id": "pair_312",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Reality Show",
+      "undercover": "Dokumenter"
+    },
+    {
+      "id": "pair_313",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Film Horor",
+      "undercover": "Film Thriller"
+    },
+    {
+      "id": "pair_314",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Film Animasi",
+      "undercover": "Film Fantasi"
+    },
+    {
+      "id": "pair_315",
+      "category": "Olahraga & Hiburan",
+      "civilian": "Karaoke",
+      "undercover": "Konser"
+    },
+    {
+      "id": "pair_316",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Skripsi",
+      "undercover": "Makalah"
+    },
+    {
+      "id": "pair_317",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Praktikum",
+      "undercover": "Eksperimen"
+    },
+    {
+      "id": "pair_318",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Seminar",
+      "undercover": "Workshop"
+    },
+    {
+      "id": "pair_319",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Beasiswa",
+      "undercover": "Magang"
+    },
+    {
+      "id": "pair_320",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "OSIS",
+      "undercover": "BEM"
+    },
+    {
+      "id": "pair_321",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Ketua Kelas",
+      "undercover": "Wali Kelas"
+    },
+    {
+      "id": "pair_322",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Uang Saku",
+      "undercover": "Gaji"
+    },
+    {
+      "id": "pair_323",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Kontrakan",
+      "undercover": "Kos"
+    },
+    {
+      "id": "pair_324",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Pulang Kampung",
+      "undercover": "Mudik"
+    },
+    {
+      "id": "pair_325",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Pesta",
+      "undercover": "Reuni"
+    },
+    {
+      "id": "pair_326",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Lamaran",
+      "undercover": "Pernikahan"
+    },
+    {
+      "id": "pair_327",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Kencan",
+      "undercover": "Piknik"
+    },
+    {
+      "id": "pair_328",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Antre",
+      "undercover": "Menunggu"
+    },
+    {
+      "id": "pair_329",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Diskon",
+      "undercover": "Cashback"
+    },
+    {
+      "id": "pair_330",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Utang",
+      "undercover": "Cicilan"
+    },
+    {
+      "id": "pair_331",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Dompet Digital",
+      "undercover": "Mobile Banking"
+    },
+    {
+      "id": "pair_332",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Wawancara",
+      "undercover": "Presentasi"
+    },
+    {
+      "id": "pair_333",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Rapor",
+      "undercover": "Transkrip Nilai"
+    },
+    {
+      "id": "pair_334",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Kelas Online",
+      "undercover": "Kelas Offline"
+    },
+    {
+      "id": "pair_335",
+      "category": "Pendidikan & Kehidupan",
+      "civilian": "Kerja Kelompok",
+      "undercover": "Kerja Individu"
+    },
+    {
+      "id": "pair_336",
+      "category": "Pop Culture & Internet",
+      "civilian": "Meme",
+      "undercover": "Stiker"
+    },
+    {
+      "id": "pair_337",
+      "category": "Pop Culture & Internet",
+      "civilian": "Viral",
+      "undercover": "Trending"
+    },
+    {
+      "id": "pair_338",
+      "category": "Pop Culture & Internet",
+      "civilian": "Influencer",
+      "undercover": "Selebritas"
+    },
+    {
+      "id": "pair_339",
+      "category": "Pop Culture & Internet",
+      "civilian": "Vlogger",
+      "undercover": "Podcaster"
+    },
+    {
+      "id": "pair_340",
+      "category": "Pop Culture & Internet",
+      "civilian": "Live Streaming",
+      "undercover": "Video Premiere"
+    },
+    {
+      "id": "pair_341",
+      "category": "Pop Culture & Internet",
+      "civilian": "FYP",
+      "undercover": "Explore Page"
+    },
+    {
+      "id": "pair_342",
+      "category": "Pop Culture & Internet",
+      "civilian": "Hashtag",
+      "undercover": "Mention"
+    },
+    {
+      "id": "pair_343",
+      "category": "Pop Culture & Internet",
+      "civilian": "DM",
+      "undercover": "Komentar"
+    },
+    {
+      "id": "pair_344",
+      "category": "Pop Culture & Internet",
+      "civilian": "Spoiler",
+      "undercover": "Trailer"
+    },
+    {
+      "id": "pair_345",
+      "category": "Pop Culture & Internet",
+      "civilian": "Fanbase",
+      "undercover": "Komunitas"
+    },
+    {
+      "id": "pair_346",
+      "category": "Pop Culture & Internet",
+      "civilian": "Cosplay",
+      "undercover": "Roleplay"
+    },
+    {
+      "id": "pair_347",
+      "category": "Pop Culture & Internet",
+      "civilian": "Lightstick",
+      "undercover": "Photocard"
+    },
+    {
+      "id": "pair_348",
+      "category": "Pop Culture & Internet",
+      "civilian": "Album Musik",
+      "undercover": "Single"
+    },
+    {
+      "id": "pair_349",
+      "category": "Pop Culture & Internet",
+      "civilian": "Remix",
+      "undercover": "Cover Lagu"
+    },
+    {
+      "id": "pair_350",
+      "category": "Pop Culture & Internet",
+      "civilian": "Dubbing",
+      "undercover": "Subtitle"
+    },
+    {
+      "id": "pair_351",
+      "category": "Pop Culture & Internet",
+      "civilian": "Webtoon",
+      "undercover": "Manga"
+    },
+    {
+      "id": "pair_352",
+      "category": "Pop Culture & Internet",
+      "civilian": "Drama Korea",
+      "undercover": "Drama Jepang"
+    },
+    {
+      "id": "pair_353",
+      "category": "Pop Culture & Internet",
+      "civilian": "Boyband",
+      "undercover": "Girlband"
+    },
+    {
+      "id": "pair_354",
+      "category": "Pop Culture & Internet",
+      "civilian": "Idol",
+      "undercover": "Aktor"
+    },
+    {
+      "id": "pair_355",
+      "category": "Pop Culture & Internet",
+      "civilian": "Cosplayer",
+      "undercover": "Streamer"
+    },
+    {
+      "id": "pair_356",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Alarm",
+      "undercover": "Pengingat"
+    },
+    {
+      "id": "pair_357",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Sarapan",
+      "undercover": "Makan Siang"
+    },
+    {
+      "id": "pair_358",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Tidur Siang",
+      "undercover": "Tidur Malam"
+    },
+    {
+      "id": "pair_359",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Mandi",
+      "undercover": "Cuci Muka"
+    },
+    {
+      "id": "pair_360",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Payung",
+      "undercover": "Topi"
+    },
+    {
+      "id": "pair_361",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Sandal",
+      "undercover": "Sepatu"
+    },
+    {
+      "id": "pair_362",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Jaket",
+      "undercover": "Hoodie"
+    },
+    {
+      "id": "pair_363",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Kaos",
+      "undercover": "Kemeja"
+    },
+    {
+      "id": "pair_364",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Celana Jeans",
+      "undercover": "Celana Kargo"
+    },
+    {
+      "id": "pair_365",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Ruang Tamu",
+      "undercover": "Ruang Keluarga"
+    },
+    {
+      "id": "pair_366",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Kamar Tidur",
+      "undercover": "Kamar Hotel"
+    },
+    {
+      "id": "pair_367",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Kulkas",
+      "undercover": "Dispenser"
+    },
+    {
+      "id": "pair_368",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Pintu",
+      "undercover": "Jendela"
+    },
+    {
+      "id": "pair_369",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Tangga",
+      "undercover": "Ramp"
+    },
+    {
+      "id": "pair_370",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Cermin",
+      "undercover": "Kaca"
+    },
+    {
+      "id": "pair_371",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Sikat Gigi",
+      "undercover": "Sisir"
+    },
+    {
+      "id": "pair_372",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Sabun",
+      "undercover": "Sampo"
+    },
+    {
+      "id": "pair_373",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Parfum",
+      "undercover": "Deodoran"
+    },
+    {
+      "id": "pair_374",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Handuk",
+      "undercover": "Tisu"
+    },
+    {
+      "id": "pair_375",
+      "category": "Kehidupan Sehari-hari",
+      "civilian": "Mesin Jahit",
+      "undercover": "Mesin Obras"
+    }
   ]
 }
