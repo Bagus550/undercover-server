@@ -66,6 +66,19 @@ function scheduleTurnTimeout(io, roomManager, room) {
 
 function advanceChatTurn(io, roomManager, room) {
   roomManager.clearTurnTimeout(room.code);
+  const aliveConnected = room.players.filter(
+    (p) => p.isAlive && p.isConnected,
+  );
+  // Jika tersisa <= 1 pemain hidup yang terhubung, hentikan rotasi giliran chat.
+  if (aliveConnected.length <= 1) {
+    room.turnIndex = 0;
+    room.turnsComplete = true;
+    room.turnEndsAt = null;
+    roomManager.bumpVersion(room);
+    emitSnapshot(io, roomManager, room);
+    return;
+  }
+
   const order = Array.isArray(room.turnOrder) ? room.turnOrder : [];
   if (order.length === 0) {
     room.turnIndex = 0;
@@ -410,6 +423,10 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     }
 
     const cleanTargetId = sanitizeText(targetPlayerId, 64);
+    if (cleanTargetId === actor.id) {
+      emitRoomError(socket, "Kamu tidak bisa memilih dirimu sendiri.");
+      return;
+    }
     const target = room.players.find(
       (p) => p.id === cleanTargetId && p.isAlive,
     );
@@ -529,6 +546,27 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     if (player && player.socketId === socket.id) {
       player.isConnected = false;
       player.socketId = null;
+
+      if (room.phase === RoundPhase.DISCUSSION && !room.turnsComplete) {
+        const aliveConnected = room.players.filter(
+          (p) => p.isAlive && p.isConnected,
+        );
+        const currentSpeakerId =
+          Array.isArray(room.turnOrder) &&
+          room.turnIndex >= 0 &&
+          room.turnIndex < room.turnOrder.length
+            ? room.turnOrder[room.turnIndex]
+            : null;
+        if (aliveConnected.length <= 1) {
+          roomManager.clearTurnTimeout(room.code);
+          room.turnsComplete = true;
+          room.turnEndsAt = null;
+        } else if (currentSpeakerId === player.id) {
+          advanceChatTurn(io, roomManager, room);
+          return;
+        }
+      }
+
       roomManager.bumpVersion(room);
       emitSnapshot(io, roomManager, room);
 

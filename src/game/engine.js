@@ -99,9 +99,12 @@ export function normalizeSettings(raw = {}, fallback = {}) {
 
 export function initDiscussionTurns(room) {
   const aliveIds = room.players.filter((p) => p.isAlive).map((p) => p.id);
+  const aliveConnectedCount = room.players.filter(
+    (p) => p.isAlive && p.isConnected,
+  ).length;
   room.turnOrder = aliveIds;
   room.turnIndex = 0;
-  room.turnsComplete = aliveIds.length === 0;
+  room.turnsComplete = aliveConnectedCount <= 1;
   room.turnEndsAt = room.turnsComplete
     ? null
     : Date.now() + (room.config.turnDurationSeconds || 25) * 1000;
@@ -206,6 +209,15 @@ export function evaluateWinner(room) {
   if (aliveUndercovers >= aliveCivilians && aliveUndercovers > 0) {
     return Role.UNDERCOVER;
   }
+  if (aliveCivilians === 0 && aliveMrWhites > 0) {
+    return Role.MR_WHITE;
+  }
+  // Edge case: hanya 1 pemain tersisa di arena (tidak bisa melanjutkan diskusi/voting).
+  if (alive.length <= 1) {
+    if (aliveUndercovers > 0) return Role.UNDERCOVER;
+    if (aliveMrWhites > 0) return Role.MR_WHITE;
+    return Role.CIVILIAN;
+  }
   return null;
 }
 
@@ -215,7 +227,11 @@ export function tallyVotes(room) {
   const tally = Object.fromEntries(alivePlayers.map((p) => [p.id, 0]));
 
   for (const [voterId, targetId] of Object.entries(room.votes)) {
-    if (aliveIds.has(voterId) && aliveIds.has(targetId)) {
+    if (
+      voterId !== targetId &&
+      aliveIds.has(voterId) &&
+      aliveIds.has(targetId)
+    ) {
       tally[targetId] = (tally[targetId] ?? 0) + 1;
     }
   }
