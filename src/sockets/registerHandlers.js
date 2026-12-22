@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { RoundPhase } from "../game/types.js";
 import {
   completeEliminationReveal,
@@ -267,6 +268,50 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     roomManager.bumpVersion(room);
     emitSnapshot(io, roomManager, room);
   });
+
+  socket.on(
+    "send_chat_message",
+    ({ roomCode, text, clientMessageId } = {}) => {
+      const code = normalizeRoomCode(roomCode) || boundRoomCode;
+      const { room, actor } = findBoundActor(
+        roomManager,
+        code,
+        boundPlayerId,
+        socket.id,
+      );
+      if (!room || !actor) {
+        emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+        return;
+      }
+      if (room.phase !== RoundPhase.DISCUSSION) {
+        emitRoomError(socket, "Chat hanya bisa dikirim saat sesi diskusi.");
+        return;
+      }
+      if (!actor.isAlive) {
+        emitRoomError(
+          socket,
+          "Pemain yang sudah tereliminasi tidak bisa mengirim pesan.",
+        );
+        return;
+      }
+
+      const cleanText = sanitizeText(text, 300);
+      if (!cleanText) return;
+
+      const cleanClientId = sanitizeText(clientMessageId, 96);
+      io.to(room.code).emit("chat_message", {
+        id: cleanClientId || crypto.randomUUID(),
+        clientMessageId: cleanClientId || null,
+        roomCode: room.code,
+        senderId: actor.id,
+        senderName: actor.name,
+        avatarEmoji: actor.avatarEmoji ?? null,
+        avatarColorValue: actor.avatarColorValue ?? null,
+        text: cleanText,
+        timestamp: Date.now(),
+      });
+    },
+  );
 
   socket.on("submit_vote", ({ roomCode, targetPlayerId } = {}) => {
     const code = normalizeRoomCode(roomCode) || boundRoomCode;
