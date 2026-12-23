@@ -314,6 +314,16 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
         reconnectToken: res.player.reconnectToken,
         phase: res.room.phase,
       });
+      console.log("[RECONNECT_SNAP]", {
+        code: res.room.code,
+        playerId: res.player.id,
+        version: res.room.version,
+        phase: res.room.phase,
+        roundNumber: res.room.roundNumber,
+        completedMatches: res.room.completedMatches,
+        lb0: res.room.leaderboard?.[0] ?? null,
+      });
+
       emitSnapshot(io, roomManager, res.room);
       if (res.room.phase !== RoundPhase.LOBBY) {
         socket.emit(
