@@ -306,8 +306,8 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
       });
       emitSnapshot(io, roomManager, res.room);
 
-      if (res.room.phase !== RoundPhase.LOBBY && res.player.role) {
-        emitPrivateRoleToPlayer(io, roomManager, res.room, res.player);
+      if (res.room.phase === RoundPhase.DISCUSSION && !res.room.turnsComplete) {
+        scheduleTurnTimeout(io, roomManager, res.room);
       }
     },
   );
@@ -787,6 +787,9 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
 
       if (room.votes && room.votes[player.id]) {
         delete room.votes[player.id];
+      }
+      if (Array.isArray(room.phaseAcks)) {
+        room.phaseAcks = room.phaseAcks.filter((id) => id !== player.id);
       }
 
       if (room.phase === RoundPhase.VOTING) {
