@@ -9,14 +9,16 @@ function shuffle(arr) {
   return copy;
 }
 
+export function getVotingVoters(room) {
+  return room.players.filter((p) => p.isAlive && p.isConnected);
+}
+
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
 export function normalizeSettings(raw = {}, fallback = {}) {
-  const rawPlayerCount = Number(
-    raw.playerCount ?? fallback.playerCount ?? 4,
-  );
+  const rawPlayerCount = Number(raw.playerCount ?? fallback.playerCount ?? 4);
   const playerCount = clamp(
     Number.isFinite(rawPlayerCount) ? Math.trunc(rawPlayerCount) : 4,
     3,
@@ -67,9 +69,7 @@ export function normalizeSettings(raw = {}, fallback = {}) {
     600,
   );
 
-  const rawTotalRounds = Number(
-    raw.totalRounds ?? fallback.totalRounds ?? 3,
-  );
+  const rawTotalRounds = Number(raw.totalRounds ?? fallback.totalRounds ?? 3);
   const totalRounds = clamp(
     Number.isFinite(rawTotalRounds) ? Math.trunc(rawTotalRounds) : 3,
     1,
@@ -127,8 +127,15 @@ export function syncConfigToPlayerCount(room) {
     maxInfiltrators,
   );
   const maxMrWhite = clamp(nextCount - 2, 0, 3);
-  room.config.mrWhiteCount = clamp(room.config.mrWhiteCount ?? 0, 0, maxMrWhite);
-  if (room.config.undercoverCount + room.config.mrWhiteCount > maxInfiltrators) {
+  room.config.mrWhiteCount = clamp(
+    room.config.mrWhiteCount ?? 0,
+    0,
+    maxMrWhite,
+  );
+  if (
+    room.config.undercoverCount + room.config.mrWhiteCount >
+    maxInfiltrators
+  ) {
     room.config.mrWhiteCount = clamp(
       maxInfiltrators - room.config.undercoverCount,
       0,
@@ -187,7 +194,11 @@ export function startRound(room, wordBank) {
     return { ok: false, error: "Bank kata kosong." };
   }
 
-  const mrWhiteTotal = clamp(cfg.mrWhiteCount, 0, Math.max(0, activePlayers.length - 2));
+  const mrWhiteTotal = clamp(
+    cfg.mrWhiteCount,
+    0,
+    Math.max(0, activePlayers.length - 2),
+  );
   const maxUndercover = Math.max(0, activePlayers.length - mrWhiteTotal - 1);
   const undercoverTotal = clamp(cfg.undercoverCount, 1, maxUndercover);
 

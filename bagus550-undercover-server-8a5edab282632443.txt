@@ -1,0 +1,2495 @@
+Directory structure:
+└── bagus550-undercover-server/
+    ├── package.json
+    ├── .env.example
+    ├── deploy/
+    │   └── undercover-server.service
+    ├── scripts/
+    │   ├── smoke-branch.mjs
+    │   └── smoke-test.mjs
+    ├── src/
+    │   ├── server.js
+    │   ├── config/
+    │   │   └── env.js
+    │   ├── game/
+    │   │   ├── engine.js
+    │   │   ├── roomManager.js
+    │   │   ├── types.js
+    │   │   └── wordBank.js
+    │   └── sockets/
+    │       └── registerHandlers.js
+    └── .github/
+        └── workflows/
+            └── deploy.yml
+
+================================================
+FILE: package.json
+================================================
+{
+  "name": "undercover-server",
+  "version": "1.0.0",
+  "description": "",
+  "main": "src/server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test:smoke": "node scripts/smoke-test.mjs",
+    "test:branch": "node scripts/smoke-branch.mjs"
+  },
+  "keywords": [],
+  "type": "module",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4",
+    "vitest": "^5.1.2"
+  }
+}
+
+
+
+================================================
+FILE: .env.example
+================================================
+# PORT=4000
+# CORS_ORIGINS=https://undercover-api.domainmu.com
+# ROOM_TTL_MS=7200000
+# HOST_MIGRATION_MS=15000
+# ELIMINATION_REVEAL_MS=3500
+# DISCUSSION_TIMER_SECONDS=120
+
+
+
+================================================
+FILE: deploy/undercover-server.service
+================================================
+[Unit]
+Description=Bindala Undercover Socket.IO Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bagusdev
+Group=bagusdev
+WorkingDirectory=/home/bagusdev/undercover/undercover-server
+Environment=NODE_ENV=production
+EnvironmentFile=-/home/bagusdev/undercover/undercover-server/.env
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+
+
+
+================================================
+FILE: scripts/smoke-branch.mjs
+================================================
+import { io } from "socket.io-client";
+
+const URL = process.env.SERVER_URL || "http://localhost:4000";
+
+function connectClient(label) {
+  return new Promise((resolve, reject) => {
+    const socket = io(URL, {
+      transports: ["websocket", "polling"],
+      reconnection: false,
+      timeout: 5000,
+    });
+    socket.on("connect", () => resolve({ label, socket }));
+    socket.on("connect_error", (err) => {
+      reject(new Error(`${label} connect_error: ${err.message}`));
+    });
+  });
+}
+
+function authAck(socket, event, payload) {
+  return new Promise((resolve, reject) => {
+    socket.timeout(5000).emit(event, payload, (err, res) => {
+      if (err) return reject(new Error(`${event} timeout: ${err.message}`));
+      if (!res?.ok) {
+        return reject(new Error(`${event} failed: ${res?.message || "unknown"}`));
+      }
+      resolve(res);
+    });
+  });
+}
+
+function waitFor(conditionFn, timeoutMs = 5000, label = "condition") {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const timer = setInterval(() => {
+      const value = conditionFn();
+      if (value) {
+        clearInterval(timer);
+        resolve(value);
+        return;
+      }
+      if (Date.now() - started > timeoutMs) {
+        clearInterval(timer);
+        reject(new Error(`Timeout waiting for ${label}`));
+      }
+    }, 25);
+  });
+}
+
+async function run() {
+  const clients = await Promise.all([
+    connectClient("Host"),
+    connectClient("P2"),
+    connectClient("P3"),
+    connectClient("P4"),
+  ]);
+
+  const snapshots = new Map();
+  const privateRoles = new Map();
+
+  for (const c of clients) {
+    c.socket.on("room_snapshot", (dto) => snapshots.set(c.label, dto));
+    c.socket.on("private_role", (secret) => privateRoles.set(c.label, secret));
+  }
+
+  const host = clients[0];
+  const created = await authAck(host.socket, "create_room", {
+    name: "Host",
+    settings: {
+      playerCount: 4,
+      undercoverCount: 1,
+      mrWhiteCount: 1,
+      category: "Makanan & Minuman",
+      useTimer: false,
+    },
+  });
+  const roomCode = created.roomCode;
+  const sessions = [
+    {
+      label: "Host",
+      socket: host.socket,
+      playerId: created.playerId,
+      reconnectToken: created.reconnectToken,
+    },
+  ];
+
+  for (let i = 1; i < clients.length; i += 1) {
+    const joined = await authAck(clients[i].socket, "join_room", {
+      roomCode,
+      name: clients[i].label,
+    });
+    sessions.push({
+      label: clients[i].label,
+      socket: clients[i].socket,
+      playerId: joined.playerId,
+      reconnectToken: joined.reconnectToken,
+    });
+  }
+
+  await waitFor(
+    () => snapshots.get("Host")?.players?.length === 4,
+    3000,
+    "4 players joined",
+  );
+
+  // 1) Reconnect P2 using reconnect_room
+  const p2Old = sessions[1];
+  p2Old.socket.disconnect();
+  await waitFor(
+    () =>
+      snapshots
+        .get("Host")
+        ?.players?.find((p) => p.id === p2Old.playerId)?.isConnected === false,
+    3000,
+    "P2 disconnected",
+  );
+
+  const p2NewSocket = (await connectClient("P2-re")).socket;
+  p2NewSocket.on("room_snapshot", (dto) => snapshots.set("P2", dto));
+  p2NewSocket.on("private_role", (secret) => privateRoles.set("P2", secret));
+  p2NewSocket.emit("reconnect_room", {
+    roomCode,
+    playerId: p2Old.playerId,
+    reconnectToken: p2Old.reconnectToken,
+  });
+
+  await waitFor(
+    () =>
+      snapshots
+        .get("Host")
+        ?.players?.find((p) => p.id === p2Old.playerId)?.isConnected === true,
+    3000,
+    "P2 reconnected",
+  );
+  sessions[1] = { ...p2Old, socket: p2NewSocket };
+  console.log("[OK] Reconnect P2 mempertahankan playerId:", p2Old.playerId);
+
+  // 2) Start game & verify reconnect also restores private_role
+  sessions[0].socket.emit("start_game", { roomCode });
+  await waitFor(
+    () =>
+      snapshots.get("Host")?.phase === "reveal" &&
+      sessions.every((s) => privateRoles.has(s.label)),
+    3000,
+    "reveal phase",
+  );
+
+  // All advance reveal -> discussion
+  for (const s of sessions) {
+    s.socket.emit("advance_reveal", { roomCode });
+  }
+  await waitFor(
+    () => snapshots.get("Host")?.phase === "discussion",
+    3000,
+    "discussion phase",
+  );
+
+  // 3) Tie vote (2 votes P2, 2 votes P3 -> tieSkip back to discussion, roundNumber=2)
+  sessions[0].socket.emit("start_voting", { roomCode });
+  await waitFor(
+    () => snapshots.get("Host")?.phase === "voting",
+    3000,
+    "voting phase",
+  );
+
+  sessions[0].socket.emit("submit_vote", {
+    roomCode,
+    targetPlayerId: sessions[1].playerId,
+  });
+  sessions[1].socket.emit("submit_vote", {
+    roomCode,
+    targetPlayerId: sessions[1].playerId,
+  });
+  sessions[2].socket.emit("submit_vote", {
+    roomCode,
+    targetPlayerId: sessions[2].playerId,
+  });
+  sessions[3].socket.emit("submit_vote", {
+    roomCode,
+    targetPlayerId: sessions[2].playerId,
+  });
+
+  await waitFor(
+    () =>
+      snapshots.get("Host")?.phase === "discussion" &&
+      snapshots.get("Host")?.lastVoteResult?.outcome === "tieSkip",
+    3000,
+    "tieSkip back to discussion",
+  );
+
+  const afterTie = snapshots.get("Host");
+  console.log("[OK] Tie vote result:", {
+    outcome: afterTie.lastVoteResult.outcome,
+    phase: afterTie.phase,
+    roundNumber: afterTie.roundNumber,
+  });
+
+  // 4) Host migration
+  const oldHostId = sessions[0].playerId;
+  sessions[0].socket.disconnect();
+  const waitMs = Number(process.env.WAIT_MIGRATION_MS || 2000);
+  await waitFor(
+    () => snapshots.get("P2")?.hostId !== oldHostId,
+    waitMs,
+    "host migration",
+  );
+  console.log("[OK] Host migrated:", {
+    oldHostId,
+    newHostId: snapshots.get("P2").hostId,
+  });
+
+  for (const s of sessions) s.socket.disconnect();
+  console.log("BRANCH SMOKE PASS");
+}
+
+run().catch((err) => {
+  console.error("BRANCH SMOKE FAIL:", err);
+  process.exit(1);
+});
+
+
+
+================================================
+FILE: scripts/smoke-test.mjs
+================================================
+import { io } from "socket.io-client";
+
+const URL = process.env.SERVER_URL || "http://localhost:4000";
+
+function connectClient(label) {
+  return new Promise((resolve, reject) => {
+    const socket = io(URL, {
+      transports: ["websocket", "polling"],
+      reconnection: false,
+      timeout: 5000,
+    });
+    socket.on("connect", () => resolve({ label, socket }));
+    socket.on("connect_error", (err) => {
+      reject(new Error(`${label} connect_error: ${err.message}`));
+    });
+  });
+}
+
+function authAck(socket, event, payload) {
+  return new Promise((resolve, reject) => {
+    socket.timeout(5000).emit(event, payload, (err, res) => {
+      if (err) return reject(new Error(`${event} timeout: ${err.message}`));
+      if (!res?.ok) {
+        return reject(new Error(`${event} failed: ${res?.message || "unknown"}`));
+      }
+      resolve(res);
+    });
+  });
+}
+
+function waitFor(conditionFn, timeoutMs = 5000, label = "condition") {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const timer = setInterval(() => {
+      const value = conditionFn();
+      if (value) {
+        clearInterval(timer);
+        resolve(value);
+        return;
+      }
+      if (Date.now() - started > timeoutMs) {
+        clearInterval(timer);
+        reject(new Error(`Timeout waiting for ${label}`));
+      }
+    }, 25);
+  });
+}
+
+async function run() {
+  const clients = await Promise.all([
+    connectClient("Host"),
+    connectClient("P2"),
+    connectClient("P3"),
+    connectClient("P4"),
+  ]);
+
+  const snapshots = new Map();
+  const privateRoles = new Map();
+  const errors = [];
+
+  for (const c of clients) {
+    c.socket.on("room_snapshot", (dto) => {
+      snapshots.set(c.label, dto);
+    });
+    c.socket.on("private_role", (secret) => {
+      privateRoles.set(c.label, secret);
+    });
+    c.socket.on("room_error", (err) => {
+      errors.push({ label: c.label, message: err?.message });
+    });
+  }
+
+  const hostClient = clients[0];
+  const created = await authAck(hostClient.socket, "create_room", {
+    name: "Host",
+    avatarEmoji: "🕵️",
+    avatarColorValue: 0xff005c55,
+    settings: {
+      playerCount: 4,
+      undercoverCount: 1,
+      mrWhiteCount: 1,
+      category: "Makanan & Minuman",
+      useTimer: true,
+    },
+  });
+
+  const roomCode = created.roomCode;
+  const sessions = [
+    {
+      label: "Host",
+      socket: hostClient.socket,
+      playerId: created.playerId,
+      reconnectToken: created.reconnectToken,
+    },
+  ];
+
+  for (let i = 1; i < clients.length; i += 1) {
+    const c = clients[i];
+    const joined = await authAck(c.socket, "join_room", {
+      roomCode,
+      name: c.label,
+      avatarEmoji: "🦊",
+      avatarColorValue: 0xffba0035,
+    });
+    sessions.push({
+      label: c.label,
+      socket: c.socket,
+      playerId: joined.playerId,
+      reconnectToken: joined.reconnectToken,
+    });
+  }
+
+  await waitFor(
+    () => snapshots.get("Host")?.players?.length === 4,
+    3000,
+    "4 players in lobby snapshot",
+  );
+  console.log(`Room ${roomCode} siap dengan 4 pemain.`);
+
+  // Verify no secret leakage in lobby snapshot
+  const lobbySnap = snapshots.get("Host");
+  if (lobbySnap.players.some((p) => "role" in p || "secretWord" in p)) {
+    throw new Error("LEAK: role/secretWord muncul di players[] snapshot lobby.");
+  }
+
+  // Start game
+  hostClient.socket.emit("start_game", { roomCode });
+  await waitFor(
+    () =>
+      snapshots.get("Host")?.phase === "reveal" &&
+      sessions.every((s) => privateRoles.has(s.label)),
+    3000,
+    "reveal phase and private roles",
+  );
+
+  for (const s of sessions) {
+    const snap = snapshots.get(s.label);
+    if (snap.players.some((p) => "role" in p || "secretWord" in p)) {
+      throw new Error(`LEAK: snapshot untuk ${s.label} memuat role/secretWord.`);
+    }
+    const secret = privateRoles.get(s.label);
+    console.log(
+      `  [${s.label}] phase=${snap.phase} role=${secret.role} word=${secret.secretWord}`,
+    );
+  }
+
+  // Every player confirms reveal -> auto transition to discussion
+  for (const s of sessions) {
+    s.socket.emit("advance_reveal", { roomCode });
+  }
+  await waitFor(
+    () => snapshots.get("Host")?.phase === "discussion",
+    3000,
+    "discussion phase",
+  );
+  if (!snapshots.get("Host").phaseEndsAtEpochMs) {
+    throw new Error("phaseEndsAtEpochMs seharusnya terisi saat useTimer=true.");
+  }
+
+  // Host starts voting
+  hostClient.socket.emit("start_voting", { roomCode });
+  await waitFor(
+    () => snapshots.get("Host")?.phase === "voting",
+    3000,
+    "voting phase",
+  );
+
+  // Vote out P2 unanimously -> auto tally -> eliminationReveal
+  const target = sessions[1];
+  for (let i = 0; i < sessions.length; i += 1) {
+    sessions[i].socket.emit("submit_vote", {
+      roomCode,
+      targetPlayerId: target.playerId,
+    });
+    if (i < sessions.length - 1) {
+      await waitFor(
+        () => snapshots.get("Host")?.submittedVoterIds?.length === i + 1,
+        3000,
+        `submittedVoterIds=${i + 1}`,
+      );
+      if (Object.keys(snapshots.get("Host").votes).length !== 0) {
+        throw new Error("LEAK: votes map seharusnya kosong sebelum reveal.");
+      }
+    }
+  }
+
+  await waitFor(
+    () => snapshots.get("Host")?.phase === "eliminationReveal",
+    3000,
+    "eliminationReveal phase",
+  );
+
+  const elimSnap = snapshots.get("Host");
+  console.log("Setelah voting:", {
+    phase: elimSnap.phase,
+    outcome: elimSnap.lastVoteResult?.outcome,
+    eliminatedId: elimSnap.lastEliminatedPlayerId,
+    votesRevealed: Object.keys(elimSnap.votes).length,
+  });
+
+  if (errors.length > 0) {
+    throw new Error(`Unexpected room_error: ${JSON.stringify(errors)}`);
+  }
+
+  // Leave room cleanly
+  for (const s of sessions) {
+    s.socket.emit("leave_room", { roomCode });
+    s.socket.disconnect();
+  }
+  console.log("SMOKE TEST PASS");
+}
+
+run().catch((err) => {
+  console.error("SMOKE TEST FAIL:", err);
+  process.exit(1);
+});
+
+
+
+================================================
+FILE: src/server.js
+================================================
+import express from "express";
+import http from "node:http";
+import cors from "cors";
+import { Server } from "socket.io";
+import { env } from "./config/env.js";
+import { WordBank } from "./game/wordBank.js";
+import { RoomManager } from "./game/roomManager.js";
+import { registerHandlers } from "./sockets/registerHandlers.js";
+
+const app = express();
+
+app.use(
+  cors({
+    origin: (origin, cb) => {
+      if (!origin || env.corsOrigins.includes(origin)) return cb(null, true);
+      return cb(new Error("Origin not allowed by CORS"));
+    },
+  }),
+);
+app.use(express.json());
+
+app.get("/health", (_req, res) => {
+  res.json({ ok: true, service: "undercover-server", timestamp: Date.now() });
+});
+
+app.get("/api/categories", (_req, res) => {
+  res.json({
+    ok: true,
+    categories: wordBank.categories(),
+    totalPairs: wordBank.pairs.length,
+  });
+});
+
+const server = http.createServer(app);
+const io = new Server(server, {
+  serveClient: false,
+  cors: {
+    origin: env.corsOrigins,
+    methods: ["GET", "POST"],
+  },
+});
+
+const wordBank = new WordBank();
+const roomManager = new RoomManager({
+  ttlMs: env.roomTtlMs,
+  hostMigrationMs: env.hostMigrationMs,
+  eliminationRevealMs: env.eliminationRevealMs,
+});
+roomManager.startCleanupInterval();
+
+io.on("connection", (socket) => {
+  registerHandlers(io, socket, roomManager, wordBank);
+});
+
+server.listen(env.port, () => {
+  console.log(`undercover-server listening on http://localhost:${env.port}`);
+});
+
+function shutdown(signal) {
+  console.log(`Received ${signal}, closing server...`);
+  io.close(() => {
+    server.close(() => process.exit(0));
+  });
+}
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+
+
+
+================================================
+FILE: src/config/env.js
+================================================
+import "dotenv/config";
+
+const rawOrigins =
+  process.env.CORS_ORIGINS || "http://localhost:3000,http://localhost:5173";
+
+export const env = {
+  port: Number(process.env.PORT || 4000),
+  corsOrigins: rawOrigins
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
+  roomTtlMs: Number(process.env.ROOM_TTL_MS || 2 * 60 * 60 * 1000),
+  hostMigrationMs: Number(process.env.HOST_MIGRATION_MS || 15_000),
+  eliminationRevealMs: Number(process.env.ELIMINATION_REVEAL_MS || 3_500),
+  discussionTimerSeconds: Number(process.env.DISCUSSION_TIMER_SECONDS || 120),
+};
+
+
+
+================================================
+FILE: src/game/engine.js
+================================================
+import { Role, RoundPhase, VoteOutcome } from "./types.js";
+
+function shuffle(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function normalizeSettings(raw = {}, fallback = {}) {
+  const rawPlayerCount = Number(
+    raw.playerCount ?? fallback.playerCount ?? 4,
+  );
+  const playerCount = clamp(
+    Number.isFinite(rawPlayerCount) ? Math.trunc(rawPlayerCount) : 4,
+    3,
+    12,
+  );
+
+  const maxInfiltrators = playerCount - 1;
+  const rawUndercover = Number(
+    raw.undercoverCount ?? fallback.undercoverCount ?? 1,
+  );
+  const undercoverCount = clamp(
+    Number.isFinite(rawUndercover) ? Math.trunc(rawUndercover) : 1,
+    1,
+    maxInfiltrators,
+  );
+
+  const rawMrWhite = Number(raw.mrWhiteCount ?? fallback.mrWhiteCount ?? 1);
+  let mrWhiteCount = clamp(
+    Number.isFinite(rawMrWhite) ? Math.trunc(rawMrWhite) : 1,
+    0,
+    3,
+  );
+  if (undercoverCount + mrWhiteCount > maxInfiltrators) {
+    mrWhiteCount = clamp(maxInfiltrators - undercoverCount, 0, 3);
+  }
+
+  const rawCategory =
+    typeof raw.category === "string"
+      ? raw.category
+      : typeof raw.selectedCategory === "string"
+        ? raw.selectedCategory
+        : fallback.category || fallback.selectedCategory || "Makanan & Minuman";
+  const category = rawCategory.trim() || "Makanan & Minuman";
+
+  const useTimer =
+    typeof raw.useTimer === "boolean"
+      ? raw.useTimer
+      : typeof fallback.useTimer === "boolean"
+        ? fallback.useTimer
+        : true;
+
+  const rawTimerSeconds = Number(
+    raw.timerSeconds ?? fallback.timerSeconds ?? 120,
+  );
+  const timerSeconds = clamp(
+    Number.isFinite(rawTimerSeconds) ? Math.trunc(rawTimerSeconds) : 120,
+    30,
+    600,
+  );
+
+  const rawTotalRounds = Number(
+    raw.totalRounds ?? fallback.totalRounds ?? 3,
+  );
+  const totalRounds = clamp(
+    Number.isFinite(rawTotalRounds) ? Math.trunc(rawTotalRounds) : 3,
+    1,
+    10,
+  );
+
+  const rawTurnSeconds = Number(
+    raw.turnDurationSeconds ?? fallback.turnDurationSeconds ?? 25,
+  );
+  const turnDurationSeconds = clamp(
+    Number.isFinite(rawTurnSeconds) ? Math.trunc(rawTurnSeconds) : 25,
+    10,
+    60,
+  );
+
+  return {
+    playerCount,
+    undercoverCount,
+    mrWhiteCount,
+    category,
+    useTimer,
+    timerSeconds,
+    totalRounds,
+    turnDurationSeconds,
+  };
+}
+
+export function initDiscussionTurns(room) {
+  const aliveIds = room.players.filter((p) => p.isAlive).map((p) => p.id);
+  const aliveConnectedCount = room.players.filter(
+    (p) => p.isAlive && p.isConnected,
+  ).length;
+  room.turnOrder = aliveIds;
+  room.turnIndex = 0;
+  room.turnsComplete = aliveConnectedCount <= 1;
+  room.turnEndsAt = room.turnsComplete
+    ? null
+    : Date.now() + (room.config.turnDurationSeconds || 25) * 1000;
+}
+
+export function clearDiscussionTurns(room) {
+  room.turnOrder = [];
+  room.turnIndex = 0;
+  room.turnEndsAt = null;
+  room.turnsComplete = false;
+}
+
+export function syncConfigToPlayerCount(room) {
+  const nextCount = clamp(room.players.length, 3, 12);
+  room.config.playerCount = nextCount;
+  const maxInfiltrators = nextCount - 1;
+  room.config.undercoverCount = clamp(
+    room.config.undercoverCount ?? 1,
+    1,
+    maxInfiltrators,
+  );
+  const maxMrWhite = clamp(nextCount - 2, 0, 3);
+  room.config.mrWhiteCount = clamp(room.config.mrWhiteCount ?? 0, 0, maxMrWhite);
+  if (room.config.undercoverCount + room.config.mrWhiteCount > maxInfiltrators) {
+    room.config.mrWhiteCount = clamp(
+      maxInfiltrators - room.config.undercoverCount,
+      0,
+      maxMrWhite,
+    );
+  }
+}
+
+export function resetRoomToLobby(room) {
+  syncConfigToPlayerCount(room);
+  room.phase = RoundPhase.LOBBY;
+  room.roundNumber = 1;
+  room.activeWordPair = null;
+  room.phaseAcks = [];
+  room.votes = {};
+  room.revealedVotes = {};
+  room.lastVoteResult = null;
+  room.lastEliminatedPlayerId = null;
+  room.pendingMrWhitePlayerId = null;
+  room.winner = null;
+  room.phaseEndsAt = null;
+  clearDiscussionTurns(room);
+  room.players = room.players.map((p) => ({
+    ...p,
+    isAlive: true,
+    role: null,
+    secretWord: null,
+  }));
+  room.updatedAt = Date.now();
+}
+
+export function createDefaultConfig(overrides = {}) {
+  return normalizeSettings(overrides);
+}
+
+export function startRound(room, wordBank) {
+  const cfg = room.config;
+  const activePlayers = room.players.filter((p) => p.isConnected);
+
+  if (activePlayers.length < 3) {
+    return {
+      ok: false,
+      error: "Minimal 3 pemain yang terhubung untuk memulai permainan.",
+    };
+  }
+
+  if (activePlayers.length !== cfg.playerCount) {
+    return {
+      ok: false,
+      error: `Ronde membutuhkan tepat ${cfg.playerCount} pemain yang terhubung.`,
+    };
+  }
+
+  const pair = wordBank.pickPair(cfg.category, room.usedPairIds);
+  if (!pair) {
+    return { ok: false, error: "Bank kata kosong." };
+  }
+
+  const mrWhiteTotal = clamp(cfg.mrWhiteCount, 0, Math.max(0, activePlayers.length - 2));
+  const maxUndercover = Math.max(0, activePlayers.length - mrWhiteTotal - 1);
+  const undercoverTotal = clamp(cfg.undercoverCount, 1, maxUndercover);
+
+  const roles = [];
+  for (let i = 0; i < undercoverTotal; i += 1) roles.push(Role.UNDERCOVER);
+  for (let i = 0; i < mrWhiteTotal; i += 1) roles.push(Role.MR_WHITE);
+  while (roles.length < activePlayers.length) roles.push(Role.CIVILIAN);
+
+  const assigned = shuffle(roles);
+  const roleMap = new Map();
+  activePlayers.forEach((p, idx) => {
+    const role = assigned[idx];
+    const secretWord =
+      role === Role.CIVILIAN
+        ? pair.civilian
+        : role === Role.UNDERCOVER
+          ? pair.undercover
+          : null;
+    roleMap.set(p.id, { role, secretWord });
+  });
+
+  room.players = room.players.map((p) => {
+    const info = roleMap.get(p.id);
+    return {
+      ...p,
+      role: info ? info.role : null,
+      secretWord: info ? info.secretWord : null,
+      isAlive: Boolean(info),
+    };
+  });
+
+  room.roundNumber = 1;
+  room.activeWordPair = pair;
+  room.usedPairIds = [...room.usedPairIds, pair.id];
+  room.phaseAcks = [];
+  room.votes = {};
+  room.revealedVotes = {};
+  room.lastVoteResult = null;
+  room.lastEliminatedPlayerId = null;
+  room.pendingMrWhitePlayerId = null;
+  room.winner = null;
+  room.phase = RoundPhase.REVEAL;
+  room.phaseEndsAt = null;
+  clearDiscussionTurns(room);
+  room.updatedAt = Date.now();
+
+  return { ok: true };
+}
+
+// Matches Flutter's ClassicModeRule.evaluateWinner exactly.
+// Jika tersisa tepat 2 pemain (1 Civilian vs 1 Mr. White) tanpa Undercover,
+// voting tidak mungkin menghasilkan pemenang karena self-vote dilarang.
+// Langsung masuk tebakan terakhir Mr. White agar permainan selalu selesai adil.
+function findFinalShowdownMrWhite(room) {
+  const alive = room.players.filter((p) => p.isAlive);
+  if (alive.length !== 2) return null;
+  const aliveCivilians = alive.filter((p) => p.role === Role.CIVILIAN);
+  const aliveMrWhites = alive.filter((p) => p.role === Role.MR_WHITE);
+  const aliveUndercovers = alive.filter((p) => p.role === Role.UNDERCOVER);
+  if (
+    aliveCivilians.length === 1 &&
+    aliveMrWhites.length === 1 &&
+    aliveUndercovers.length === 0
+  ) {
+    return aliveMrWhites[0];
+  }
+  return null;
+}
+
+export function evaluateWinner(room) {
+  const alive = room.players.filter((p) => p.isAlive);
+  const aliveCivilians = alive.filter((p) => p.role === Role.CIVILIAN).length;
+  const aliveUndercovers = alive.filter(
+    (p) => p.role === Role.UNDERCOVER,
+  ).length;
+  const aliveMrWhites = alive.filter((p) => p.role === Role.MR_WHITE).length;
+
+  if (aliveUndercovers === 0 && aliveMrWhites === 0) {
+    return Role.CIVILIAN;
+  }
+  if (aliveUndercovers >= aliveCivilians && aliveUndercovers > 0) {
+    return Role.UNDERCOVER;
+  }
+  if (aliveCivilians === 0 && aliveMrWhites > 0) {
+    return Role.MR_WHITE;
+  }
+  // Edge case: hanya 1 pemain tersisa di arena (tidak bisa melanjutkan diskusi/voting).
+  if (alive.length <= 1) {
+    if (aliveUndercovers > 0) return Role.UNDERCOVER;
+    if (aliveMrWhites > 0) return Role.MR_WHITE;
+    return Role.CIVILIAN;
+  }
+  return null;
+}
+
+export function tallyVotes(room) {
+  const alivePlayers = room.players.filter((p) => p.isAlive);
+  const aliveIds = new Set(alivePlayers.map((p) => p.id));
+  const tally = Object.fromEntries(alivePlayers.map((p) => [p.id, 0]));
+
+  for (const [voterId, targetId] of Object.entries(room.votes)) {
+    if (
+      voterId !== targetId &&
+      aliveIds.has(voterId) &&
+      aliveIds.has(targetId)
+    ) {
+      tally[targetId] = (tally[targetId] ?? 0) + 1;
+    }
+  }
+
+  const submittedSnapshot = { ...room.votes };
+  room.votes = {};
+  room.revealedVotes = submittedSnapshot;
+
+  const counts = Object.values(tally);
+  const maxVotes = counts.length === 0 ? 0 : Math.max(...counts);
+
+  if (maxVotes === 0) {
+    room.lastVoteResult = {
+      outcome: VoteOutcome.TIE_SKIP,
+      targetPlayerId: null,
+      tiedPlayerIds: [],
+      tally,
+    };
+    const showdownMrWhite = findFinalShowdownMrWhite(room);
+    if (showdownMrWhite) {
+      room.pendingMrWhitePlayerId = showdownMrWhite.id;
+      room.phase = RoundPhase.MR_WHITE_GUESS;
+      room.phaseEndsAt = null;
+      clearDiscussionTurns(room);
+      room.updatedAt = Date.now();
+      return {
+        nextPhase: RoundPhase.MR_WHITE_GUESS,
+        outcome: VoteOutcome.TIE_SKIP,
+      };
+    }
+
+    room.lastEliminatedPlayerId = null;
+    room.pendingMrWhitePlayerId = null;
+    room.roundNumber += 1;
+    room.phase = RoundPhase.DISCUSSION;
+    room.phaseAcks = [];
+    room.phaseEndsAt = room.config.useTimer
+      ? Date.now() + room.config.timerSeconds * 1000
+      : null;
+    initDiscussionTurns(room);
+    room.updatedAt = Date.now();
+    return { nextPhase: RoundPhase.DISCUSSION, outcome: VoteOutcome.TIE_SKIP };
+  }
+
+  const topIds = Object.entries(tally)
+    .filter(([, count]) => count === maxVotes)
+    .map(([id]) => id);
+
+  if (topIds.length > 1) {
+    room.lastVoteResult = {
+      outcome: VoteOutcome.TIE_SKIP,
+      targetPlayerId: null,
+      tiedPlayerIds: topIds,
+      tally,
+    };
+
+    const showdownMrWhite = findFinalShowdownMrWhite(room);
+    if (showdownMrWhite) {
+      room.pendingMrWhitePlayerId = showdownMrWhite.id;
+      room.phase = RoundPhase.MR_WHITE_GUESS;
+      room.phaseEndsAt = null;
+      clearDiscussionTurns(room);
+      room.updatedAt = Date.now();
+      return {
+        nextPhase: RoundPhase.MR_WHITE_GUESS,
+        outcome: VoteOutcome.TIE_SKIP,
+      };
+    }
+
+    room.lastEliminatedPlayerId = null;
+    room.pendingMrWhitePlayerId = null;
+    room.roundNumber += 1;
+    room.phase = RoundPhase.DISCUSSION;
+    room.phaseAcks = [];
+    room.phaseEndsAt = room.config.useTimer
+      ? Date.now() + room.config.timerSeconds * 1000
+      : null;
+    initDiscussionTurns(room);
+    room.updatedAt = Date.now();
+    return { nextPhase: RoundPhase.DISCUSSION, outcome: VoteOutcome.TIE_SKIP };
+  }
+
+  const targetId = topIds[0];
+  const target = room.players.find((p) => p.id === targetId);
+  if (target) {
+    target.isAlive = false;
+    room.lastEliminatedPlayerId = target.id;
+  }
+
+  const requiresMrWhiteGuess = target?.role === Role.MR_WHITE;
+  room.pendingMrWhitePlayerId = requiresMrWhiteGuess ? target.id : null;
+  room.winner = requiresMrWhiteGuess ? null : evaluateWinner(room);
+
+  room.lastVoteResult = {
+    outcome: VoteOutcome.ELIMINATED,
+    targetPlayerId: targetId,
+    tiedPlayerIds: [],
+    tally,
+  };
+  room.phase = RoundPhase.ELIMINATION_REVEAL;
+  room.phaseEndsAt = null;
+  clearDiscussionTurns(room);
+  room.updatedAt = Date.now();
+
+  return {
+    nextPhase: RoundPhase.ELIMINATION_REVEAL,
+    outcome: VoteOutcome.ELIMINATED,
+    eliminatedPlayer: target ?? null,
+    requiresMrWhiteGuess,
+    winner: room.winner,
+  };
+}
+
+export function completeEliminationReveal(room) {
+  if (room.phase !== RoundPhase.ELIMINATION_REVEAL) return false;
+
+  if (room.pendingMrWhitePlayerId) {
+    room.phase = RoundPhase.MR_WHITE_GUESS;
+    room.phaseEndsAt = null;
+    room.updatedAt = Date.now();
+    return true;
+  }
+
+  if (room.winner) {
+    room.phase = RoundPhase.GAME_OVER;
+    room.phaseEndsAt = null;
+    room.updatedAt = Date.now();
+    return true;
+  }
+
+  const showdownMrWhite = findFinalShowdownMrWhite(room);
+  if (showdownMrWhite) {
+    room.pendingMrWhitePlayerId = showdownMrWhite.id;
+    room.phase = RoundPhase.MR_WHITE_GUESS;
+    room.phaseEndsAt = null;
+    clearDiscussionTurns(room);
+    room.updatedAt = Date.now();
+    return true;
+  }
+
+  room.roundNumber += 1;
+  room.phase = RoundPhase.DISCUSSION;
+  room.phaseAcks = [];
+  room.phaseEndsAt = room.config.useTimer
+    ? Date.now() + room.config.timerSeconds * 1000
+    : null;
+  initDiscussionTurns(room);
+  room.updatedAt = Date.now();
+  return true;
+}
+
+export function resolveMrWhiteGuess(room, guess) {
+  const cleanGuess =
+    typeof guess === "string" ? guess.trim().toLowerCase() : "";
+  const civilianWord = (room.activeWordPair?.civilian || "")
+    .trim()
+    .toLowerCase();
+
+  room.pendingMrWhitePlayerId = null;
+
+  if (cleanGuess && civilianWord && cleanGuess === civilianWord) {
+    room.winner = Role.MR_WHITE;
+    room.phase = RoundPhase.GAME_OVER;
+    room.phaseEndsAt = null;
+    room.updatedAt = Date.now();
+    return { isCorrect: true, winner: Role.MR_WHITE };
+  }
+
+  const showdownMrWhite = findFinalShowdownMrWhite(room);
+  if (showdownMrWhite) {
+    // Jika ini adalah tebakan terakhir di duel 1v1 Civilian vs Mr. White dan tebakan salah,
+    // Civilian menang agar tidak terjebak di voting seri selamanya.
+    room.winner = Role.CIVILIAN;
+    room.phase = RoundPhase.GAME_OVER;
+    room.phaseEndsAt = null;
+    clearDiscussionTurns(room);
+    room.updatedAt = Date.now();
+    return { isCorrect: false, winner: Role.CIVILIAN };
+  }
+
+  const winner = evaluateWinner(room);
+  room.winner = winner;
+  if (winner) {
+    room.phase = RoundPhase.GAME_OVER;
+    room.phaseEndsAt = null;
+    clearDiscussionTurns(room);
+  } else {
+    room.roundNumber += 1;
+    room.votes = {};
+    room.phaseAcks = [];
+    room.phase = RoundPhase.DISCUSSION;
+    room.phaseEndsAt = room.config.useTimer
+      ? Date.now() + room.config.timerSeconds * 1000
+      : null;
+    initDiscussionTurns(room);
+  }
+  room.updatedAt = Date.now();
+  return { isCorrect: false, winner };
+}
+
+
+
+================================================
+FILE: src/game/roomManager.js
+================================================
+import crypto from "node:crypto";
+import { RoundPhase } from "./types.js";
+import { createDefaultConfig } from "./engine.js";
+
+function makeRoomCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+  for (let i = 0; i < 6; i += 1) {
+    code += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return code;
+}
+
+function sanitizeAvatarColor(value) {
+  return Number.isInteger(value) ? value : null;
+}
+
+function sanitizeEmoji(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, 16) : null;
+}
+
+export class RoomManager {
+  constructor({ ttlMs, hostMigrationMs, eliminationRevealMs = 3_500 }) {
+    this.ttlMs = ttlMs;
+    this.hostMigrationMs = hostMigrationMs;
+    this.eliminationRevealMs = eliminationRevealMs;
+    this.rooms = new Map();
+    this.cleanupTimer = null;
+    this.hostTimers = new Map();
+    this.phaseTimers = new Map();
+    this.turnTimers = new Map();
+  }
+
+  bumpVersion(room) {
+    room.version += 1;
+    room.updatedAt = Date.now();
+    return room.version;
+  }
+
+  createRoom({
+    hostName,
+    avatarEmoji = null,
+    avatarColorValue = null,
+    socketId,
+    config = {},
+  }) {
+    let code = makeRoomCode();
+    while (this.rooms.has(code)) code = makeRoomCode();
+
+    const hostId = crypto.randomUUID();
+    const reconnectToken = crypto.randomUUID();
+    const now = Date.now();
+
+    const room = {
+      code,
+      hostId,
+      phase: RoundPhase.LOBBY,
+      roundNumber: 1,
+      version: 1,
+      config: createDefaultConfig(config),
+      players: [
+        {
+          id: hostId,
+          reconnectToken,
+          name: (hostName || "Host").trim().slice(0, 24),
+          avatarEmoji: sanitizeEmoji(avatarEmoji),
+          avatarColorValue: sanitizeAvatarColor(avatarColorValue),
+          socketId,
+          isConnected: true,
+          isAlive: true,
+          role: null,
+          secretWord: null,
+        },
+      ],
+      activeWordPair: null,
+      usedPairIds: [],
+      phaseAcks: [],
+      votes: {},
+      revealedVotes: {},
+      lastVoteResult: null,
+      lastEliminatedPlayerId: null,
+      pendingMrWhitePlayerId: null,
+      winner: null,
+      phaseEndsAt: null,
+      turnOrder: [],
+      turnIndex: 0,
+      turnEndsAt: null,
+      turnsComplete: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.rooms.set(code, room);
+    return { room, playerId: hostId, reconnectToken };
+  }
+
+  getRoom(code) {
+    return (
+      this.rooms.get(
+        String(code || "")
+          .trim()
+          .toUpperCase(),
+      ) || null
+    );
+  }
+
+  joinRoom(
+    code,
+    { name, avatarEmoji = null, avatarColorValue = null, socketId },
+  ) {
+    const room = this.getRoom(code);
+    if (!room) return { ok: false, error: "Room tidak ditemukan." };
+
+    if (room.phase !== RoundPhase.LOBBY) {
+      return { ok: false, error: "Room sudah memulai permainan." };
+    }
+    if (room.players.length >= room.config.playerCount) {
+      return { ok: false, error: "Room sudah penuh." };
+    }
+
+    const cleanName = (name || "Player").trim().slice(0, 24);
+    const duplicate = room.players.some(
+      (p) => p.name.trim().toLowerCase() === cleanName.toLowerCase(),
+    );
+    if (duplicate) {
+      return {
+        ok: false,
+        error: `Nama "${cleanName}" sudah dipakai pemain di room ini.`,
+      };
+    }
+
+    const playerId = crypto.randomUUID();
+    const reconnectToken = crypto.randomUUID();
+    room.players.push({
+      id: playerId,
+      reconnectToken,
+      name: cleanName,
+      avatarEmoji: sanitizeEmoji(avatarEmoji),
+      avatarColorValue: sanitizeAvatarColor(avatarColorValue),
+      socketId,
+      isConnected: true,
+      isAlive: true,
+      role: null,
+      secretWord: null,
+    });
+    this.bumpVersion(room);
+
+    return { ok: true, room, playerId, reconnectToken };
+  }
+
+  reconnectPlayer(code, { playerId, reconnectToken, socketId }) {
+    const room = this.getRoom(code);
+    if (!room) return { ok: false, error: "Room tidak ditemukan." };
+
+    if (!playerId || !reconnectToken) {
+      return { ok: false, error: "Kredensial reconnect tidak lengkap." };
+    }
+
+    const existing = room.players.find(
+      (p) => p.id === playerId && p.reconnectToken === reconnectToken,
+    );
+    if (!existing) {
+      return {
+        ok: false,
+        error: "Sesi pemain tidak valid atau sudah berakhir.",
+      };
+    }
+
+    const previousSocketId = existing.socketId;
+    existing.socketId = socketId;
+    existing.isConnected = true;
+    this.clearHostMigration(room.code, existing.id);
+    this.bumpVersion(room);
+
+    return { ok: true, room, player: existing, previousSocketId };
+  }
+
+  removePlayer(roomCode, playerId) {
+    const room = this.getRoom(roomCode);
+    if (!room) return null;
+
+    this.clearHostMigration(room.code, playerId);
+    room.players = room.players.filter((player) => player.id !== playerId);
+
+    if (room.players.length === 0) {
+      this.clearRoomTimers(room.code);
+      this.rooms.delete(room.code);
+      return null;
+    }
+
+    if (room.hostId === playerId) {
+      room.hostId =
+        room.players.find((player) => player.isConnected)?.id ||
+        room.players[0].id;
+    }
+
+    delete room.votes[playerId];
+    room.phaseAcks = room.phaseAcks.filter((id) => id !== playerId);
+    this.bumpVersion(room);
+    return room;
+  }
+
+  schedulePhaseTimeout(roomCode, delayMs, callback) {
+    this.clearPhaseTimeout(roomCode);
+    const timer = setTimeout(() => {
+      this.phaseTimers.delete(roomCode);
+      const room = this.getRoom(roomCode);
+      if (!room) return;
+      callback(room);
+    }, delayMs);
+    timer.unref?.();
+    this.phaseTimers.set(roomCode, timer);
+  }
+
+  clearPhaseTimeout(roomCode) {
+    const timer = this.phaseTimers.get(roomCode);
+    if (timer) {
+      clearTimeout(timer);
+      this.phaseTimers.delete(roomCode);
+    }
+  }
+
+  scheduleTurnTimeout(roomCode, delayMs, callback) {
+    this.clearTurnTimeout(roomCode);
+    const safeDelay = Math.max(0, delayMs);
+    const timer = setTimeout(() => {
+      this.turnTimers.delete(roomCode);
+      const room = this.getRoom(roomCode);
+      if (!room) return;
+      callback(room);
+    }, safeDelay);
+    timer.unref?.();
+    this.turnTimers.set(roomCode, timer);
+  }
+
+  clearTurnTimeout(roomCode) {
+    const timer = this.turnTimers.get(roomCode);
+    if (timer) {
+      clearTimeout(timer);
+      this.turnTimers.delete(roomCode);
+    }
+  }
+
+  scheduleHostMigration(roomCode, disconnectedPlayerId, onMigrated) {
+    const room = this.getRoom(roomCode);
+    if (!room || room.hostId !== disconnectedPlayerId) return;
+
+    const key = `${roomCode}:${disconnectedPlayerId}`;
+    this.clearHostMigration(roomCode, disconnectedPlayerId);
+
+    const timer = setTimeout(() => {
+      this.hostTimers.delete(key);
+      const current = this.getRoom(roomCode);
+      if (!current) return;
+      const oldHost = current.players.find(
+        (p) => p.id === disconnectedPlayerId,
+      );
+      if (oldHost?.isConnected) return;
+
+      const candidate = current.players.find((p) => p.isConnected);
+      if (!candidate) return;
+
+      current.hostId = candidate.id;
+      this.bumpVersion(current);
+      onMigrated?.(current);
+    }, this.hostMigrationMs);
+    timer.unref?.();
+
+    this.hostTimers.set(key, timer);
+  }
+
+  clearHostMigration(roomCode, playerId) {
+    const key = `${roomCode}:${playerId}`;
+    const timer = this.hostTimers.get(key);
+    if (timer) {
+      clearTimeout(timer);
+      this.hostTimers.delete(key);
+    }
+  }
+
+  clearRoomTimers(roomCode) {
+    this.clearPhaseTimeout(roomCode);
+    this.clearTurnTimeout(roomCode);
+    const prefix = `${roomCode}:`;
+    for (const [key, timer] of this.hostTimers.entries()) {
+      if (key.startsWith(prefix)) {
+        clearTimeout(timer);
+        this.hostTimers.delete(key);
+      }
+    }
+  }
+
+  // Matches Flutter's RoomSnapshotDto JSON contract.
+  // Secret roles/words stay hidden for alive players until game over.
+  projectRoomSnapshot(room) {
+    const isGameOver = room.phase === RoundPhase.GAME_OVER;
+    const showVotes =
+      room.phase === RoundPhase.ELIMINATION_REVEAL ||
+      room.phase === RoundPhase.MR_WHITE_GUESS ||
+      isGameOver;
+    const currentSpeakerId =
+      room.phase === RoundPhase.DISCUSSION &&
+      !room.turnsComplete &&
+      Array.isArray(room.turnOrder) &&
+      room.turnIndex >= 0 &&
+      room.turnIndex < room.turnOrder.length
+        ? room.turnOrder[room.turnIndex]
+        : null;
+
+    return {
+      roomCode: room.code,
+      version: room.version,
+      phase: room.phase,
+      roundNumber: Math.max(1, room.roundNumber),
+      hostId: room.hostId,
+      settings: {
+        playerCount: room.config.playerCount,
+        undercoverCount: room.config.undercoverCount,
+        mrWhiteCount: room.config.mrWhiteCount,
+        category: room.config.category,
+        useTimer: room.config.useTimer,
+        totalRounds: room.config.totalRounds ?? 3,
+      },
+      players: room.players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        isAlive: p.isAlive,
+        isHost: p.id === room.hostId,
+        isConnected: p.isConnected,
+        avatarEmoji: p.avatarEmoji,
+        avatarColorValue: p.avatarColorValue,
+        role: !p.isAlive || isGameOver ? p.role : null,
+      })),
+      activeWordPair: isGameOver && room.activeWordPair
+        ? {
+            id: room.activeWordPair.id,
+            civilian: room.activeWordPair.civilian,
+            undercover: room.activeWordPair.undercover,
+          }
+        : null,
+      votes: showVotes ? { ...room.revealedVotes } : {},
+      submittedVoterIds: Object.keys(room.votes),
+      votingReadyPlayerIds:
+        room.phase === RoundPhase.DISCUSSION && Array.isArray(room.phaseAcks)
+          ? [...room.phaseAcks]
+          : [],
+      lastVoteResult: room.lastVoteResult
+        ? {
+            outcome: room.lastVoteResult.outcome,
+            targetPlayerId: room.lastVoteResult.targetPlayerId ?? null,
+            tiedPlayerIds: room.lastVoteResult.tiedPlayerIds ?? [],
+            tally: room.lastVoteResult.tally ?? {},
+          }
+        : null,
+      lastEliminatedPlayerId: room.lastEliminatedPlayerId,
+      pendingMrWhitePlayerId: room.pendingMrWhitePlayerId,
+      winner: room.winner,
+      phaseEndsAtEpochMs: room.phaseEndsAt,
+      currentSpeakerId,
+      turnEndsAtEpochMs: room.turnsComplete ? null : (room.turnEndsAt ?? null),
+      turnsComplete: Boolean(room.turnsComplete),
+      turnOrder: Array.isArray(room.turnOrder) ? [...room.turnOrder] : [],
+    };
+  }
+
+  // Matches Flutter's PrivatePlayerSecret payload.
+  projectPrivateRole(room, player) {
+    return {
+      roomCode: room.code,
+      playerId: player.id,
+      role: player.role,
+      secretWord: player.secretWord,
+    };
+  }
+
+  startCleanupInterval() {
+    if (this.cleanupTimer) return;
+    this.cleanupTimer = setInterval(() => {
+      const now = Date.now();
+      for (const [code, room] of this.rooms.entries()) {
+        if (now - room.updatedAt > this.ttlMs) {
+          this.clearRoomTimers(code);
+          this.rooms.delete(code);
+        }
+      }
+    }, 60_000);
+    this.cleanupTimer.unref?.();
+  }
+}
+
+
+
+================================================
+FILE: src/game/types.js
+================================================
+export const RoundPhase = Object.freeze({
+  LOBBY: "lobby",
+  PLAYER_SETUP: "playerSetup",
+  REVEAL: "reveal",
+  DISCUSSION: "discussion",
+  VOTING: "voting",
+  ELIMINATION_REVEAL: "eliminationReveal",
+  MR_WHITE_GUESS: "mrWhiteGuess",
+  GAME_OVER: "gameOver",
+});
+
+export const VoteOutcome = Object.freeze({
+  ELIMINATED: "eliminated",
+  TIE_SKIP: "tieSkip",
+  TIE_REVOTE: "tieRevote",
+});
+
+export const Role = Object.freeze({
+  CIVILIAN: "civilian",
+  UNDERCOVER: "undercover",
+  MR_WHITE: "mrWhite",
+});
+
+
+
+================================================
+FILE: src/game/wordBank.js
+================================================
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_WORDS_PATH = path.resolve(__dirname, "../data/classic_id.json");
+
+function normalizePair(item, fallbackCategory = "Umum") {
+  if (!item || typeof item !== "object") return null;
+  const civilian = String(item.civilian ?? "").trim();
+  const undercover = String(item.undercover ?? "").trim();
+  if (!civilian || !undercover) return null;
+
+  const category = String(item.category ?? fallbackCategory).trim() || "Umum";
+  const id = String(item.id ?? `${category}:${civilian}:${undercover}`).trim();
+  return { id, category, civilian, undercover };
+}
+
+export class WordBank {
+  constructor(filePath = DEFAULT_WORDS_PATH) {
+    const raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    this.byCategory = new Map();
+    this.pairs = [];
+
+    if (Array.isArray(raw?.pairs)) {
+      for (const item of raw.pairs) {
+        const pair = normalizePair(item);
+        if (!pair) continue;
+        this.pairs.push(pair);
+        if (!this.byCategory.has(pair.category)) {
+          this.byCategory.set(pair.category, []);
+        }
+        this.byCategory.get(pair.category).push(pair);
+      }
+    } else if (raw && typeof raw === "object") {
+      for (const [cat, list] of Object.entries(raw)) {
+        if (!Array.isArray(list)) continue;
+        for (const item of list) {
+          const pair = normalizePair(item, cat);
+          if (!pair) continue;
+          this.pairs.push(pair);
+          if (!this.byCategory.has(pair.category)) {
+            this.byCategory.set(pair.category, []);
+          }
+          this.byCategory.get(pair.category).push(pair);
+        }
+      }
+    }
+
+    if (this.pairs.length === 0) {
+      throw new Error(`WordBank kosong di ${filePath}`);
+    }
+  }
+
+  categories() {
+    return ["Semua", ...this.byCategory.keys()];
+  }
+
+  pickPair(category, usedPairIds = []) {
+    const trimmed = typeof category === "string" ? category.trim() : "";
+    const poolAll =
+      !trimmed || trimmed.toLowerCase() === "semua"
+        ? this.pairs
+        : (this.byCategory.get(trimmed) ?? this.pairs);
+
+    const used = new Set(usedPairIds);
+    const unused = poolAll.filter((item) => !used.has(item.id));
+    const pool = unused.length > 0 ? unused : poolAll;
+
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    return { ...chosen };
+  }
+}
+
+
+
+================================================
+FILE: src/sockets/registerHandlers.js
+================================================
+import crypto from "node:crypto";
+import { RoundPhase } from "../game/types.js";
+import {
+  clearDiscussionTurns,
+  completeEliminationReveal,
+  evaluateWinner,
+  initDiscussionTurns,
+  resetRoomToLobby,
+  resolveMrWhiteGuess,
+  startRound,
+  syncConfigToPlayerCount,
+  tallyVotes,
+} from "../game/engine.js";
+
+function sanitizeText(value, maxLen = 24) {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, maxLen);
+}
+
+function normalizeRoomCode(value) {
+  return sanitizeText(value, 12).toUpperCase();
+}
+
+function emitRoomError(socket, message) {
+  socket.emit("room_error", { message });
+}
+
+function emitSnapshot(io, roomManager, room) {
+  const snapshot = roomManager.projectRoomSnapshot(room);
+  io.to(room.code).emit("room_snapshot", snapshot);
+}
+
+function emitPrivateRoleToPlayer(io, roomManager, room, player) {
+  if (!player.socketId || !player.isConnected || !player.role) return;
+  io.to(player.socketId).emit(
+    "private_role",
+    roomManager.projectPrivateRole(room, player),
+  );
+}
+
+function emitAllPrivateRoles(io, roomManager, room) {
+  for (const player of room.players) {
+    emitPrivateRoleToPlayer(io, roomManager, room, player);
+  }
+}
+
+function findBoundActor(roomManager, roomCode, playerId, socketId) {
+  if (!roomCode || !playerId) return { room: null, actor: null };
+  const room = roomManager.getRoom(roomCode);
+  if (!room) return { room: null, actor: null };
+  const actor = room.players.find(
+    (p) => p.id === playerId && p.socketId === socketId,
+  );
+  if (!actor) return { room, actor: null };
+  return { room, actor };
+}
+
+function scheduleTurnTimeout(io, roomManager, room) {
+  if (room.phase !== RoundPhase.DISCUSSION || room.turnsComplete || !room.turnEndsAt) {
+    roomManager.clearTurnTimeout(room.code);
+    return;
+  }
+  const delayMs = Math.max(0, room.turnEndsAt - Date.now());
+  roomManager.scheduleTurnTimeout(room.code, delayMs, (currentRoom) => {
+    if (currentRoom.phase !== RoundPhase.DISCUSSION || currentRoom.turnsComplete) return;
+    advanceChatTurn(io, roomManager, currentRoom);
+  });
+}
+
+function advanceChatTurn(io, roomManager, room) {
+  roomManager.clearTurnTimeout(room.code);
+  const aliveConnected = room.players.filter(
+    (p) => p.isAlive && p.isConnected,
+  );
+  // Jika tersisa <= 1 pemain hidup yang terhubung, hentikan rotasi giliran chat.
+  if (aliveConnected.length <= 1) {
+    room.turnIndex = 0;
+    room.turnsComplete = true;
+    room.turnEndsAt = null;
+    roomManager.bumpVersion(room);
+    emitSnapshot(io, roomManager, room);
+    return;
+  }
+
+  const order = Array.isArray(room.turnOrder) ? room.turnOrder : [];
+  if (order.length === 0) {
+    room.turnIndex = 0;
+    room.turnsComplete = true;
+    room.turnEndsAt = null;
+    roomManager.bumpVersion(room);
+    emitSnapshot(io, roomManager, room);
+    return;
+  }
+
+  let nextIndex = -1;
+  const startIndex = Number.isInteger(room.turnIndex) ? room.turnIndex : -1;
+  for (let step = 1; step <= order.length; step += 1) {
+    const candidateIndex = (startIndex + step) % order.length;
+    const candidate = room.players.find((p) => p.id === order[candidateIndex]);
+    if (candidate && candidate.isAlive && candidate.isConnected) {
+      nextIndex = candidateIndex;
+      break;
+    }
+  }
+
+  if (nextIndex < 0) {
+    room.turnIndex = 0;
+    room.turnsComplete = true;
+    room.turnEndsAt = null;
+  } else {
+    room.turnIndex = nextIndex;
+    room.turnsComplete = false;
+    room.turnEndsAt = Date.now() + (room.config.turnDurationSeconds || 25) * 1000;
+    scheduleTurnTimeout(io, roomManager, room);
+  }
+
+  roomManager.bumpVersion(room);
+  emitSnapshot(io, roomManager, room);
+}
+
+function scheduleEliminationAdvance(io, roomManager, room) {
+  roomManager.schedulePhaseTimeout(
+    room.code,
+    roomManager.eliminationRevealMs,
+    (currentRoom) => {
+      if (currentRoom.phase !== RoundPhase.ELIMINATION_REVEAL) return;
+      completeEliminationReveal(currentRoom);
+      if (currentRoom.phase === RoundPhase.DISCUSSION) {
+        scheduleTurnTimeout(io, roomManager, currentRoom);
+      }
+      roomManager.bumpVersion(currentRoom);
+      emitSnapshot(io, roomManager, currentRoom);
+    },
+  );
+}
+
+export function registerHandlers(io, socket, roomManager, wordBank) {
+  let boundRoomCode = null;
+  let boundPlayerId = null;
+
+  function bindSocketToPlayer(roomCode, playerId) {
+    if (boundRoomCode && boundRoomCode !== roomCode) {
+      socket.leave(boundRoomCode);
+    }
+    boundRoomCode = roomCode;
+    boundPlayerId = playerId;
+    socket.join(roomCode);
+  }
+
+  socket.on(
+    "create_room",
+    ({ name, avatarEmoji, avatarColorValue, settings } = {}, cb) => {
+      const cleanName = sanitizeText(name, 24) || "Host";
+      const safeSettings =
+        settings && typeof settings === "object" && !Array.isArray(settings)
+          ? settings
+          : {};
+
+      const { room, playerId, reconnectToken } = roomManager.createRoom({
+        hostName: cleanName,
+        avatarEmoji,
+        avatarColorValue,
+        socketId: socket.id,
+        config: safeSettings,
+      });
+
+      bindSocketToPlayer(room.code, playerId);
+
+      cb?.({
+        ok: true,
+        roomCode: room.code,
+        playerId,
+        reconnectToken,
+      });
+
+      emitSnapshot(io, roomManager, room);
+    },
+  );
+
+  socket.on(
+    "join_room",
+    ({ roomCode, name, avatarEmoji, avatarColorValue } = {}, cb) => {
+      const code = normalizeRoomCode(roomCode);
+      const cleanName = sanitizeText(name, 24) || "Player";
+
+      const res = roomManager.joinRoom(code, {
+        name: cleanName,
+        avatarEmoji,
+        avatarColorValue,
+        socketId: socket.id,
+      });
+
+      if (!res.ok) {
+        cb?.({ ok: false, message: res.error });
+        emitRoomError(socket, res.error);
+        return;
+      }
+
+      bindSocketToPlayer(res.room.code, res.playerId);
+
+      cb?.({
+        ok: true,
+        roomCode: res.room.code,
+        playerId: res.playerId,
+        reconnectToken: res.reconnectToken,
+      });
+
+      emitSnapshot(io, roomManager, res.room);
+    },
+  );
+
+  socket.on("check_reconnect", ({ roomCode, playerId, reconnectToken } = {}, cb) => {
+    const code = normalizeRoomCode(roomCode);
+    const cleanPlayerId = sanitizeText(playerId, 64);
+    const cleanToken = sanitizeText(reconnectToken, 128);
+    const room = roomManager.getRoom(code);
+    if (!room) {
+      cb?.({ ok: false, message: "Room sudah berakhir atau tidak ditemukan." });
+      return;
+    }
+    const existing = room.players.find(
+      (p) => p.id === cleanPlayerId && p.reconnectToken === cleanToken,
+    );
+    if (!existing) {
+      cb?.({ ok: false, message: "Sesi pemain tidak lagi berlaku." });
+      return;
+    }
+    cb?.({
+      ok: true,
+      roomCode: room.code,
+      phase: room.phase,
+      roundNumber: Math.max(1, room.roundNumber),
+      playerName: existing.name,
+    });
+  });
+
+  socket.on("request_room_sync", ({ roomCode } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) return;
+    socket.join(room.code);
+    socket.emit("room_snapshot", roomManager.projectRoomSnapshot(room));
+    if (room.phase !== RoundPhase.LOBBY && actor.role) {
+      emitPrivateRoleToPlayer(io, roomManager, room, actor);
+    }
+  });
+
+  socket.on("reconnect_room", ({ roomCode, playerId, reconnectToken } = {}, cb) => {
+    const code = normalizeRoomCode(roomCode);
+    const cleanPlayerId = sanitizeText(playerId, 64);
+    const cleanToken = sanitizeText(reconnectToken, 128);
+
+    const res = roomManager.reconnectPlayer(code, {
+      playerId: cleanPlayerId,
+      reconnectToken: cleanToken,
+      socketId: socket.id,
+    });
+
+    if (!res.ok) {
+      cb?.({ ok: false, message: res.error });
+      emitRoomError(socket, res.error);
+      return;
+    }
+
+    if (res.previousSocketId && res.previousSocketId !== socket.id) {
+      const oldSocket = io.sockets.sockets.get(res.previousSocketId);
+      if (oldSocket) {
+        oldSocket.leave(res.room.code);
+      }
+    }
+
+    bindSocketToPlayer(res.room.code, res.player.id);
+    cb?.({
+      ok: true,
+      roomCode: res.room.code,
+      playerId: res.player.id,
+      reconnectToken: res.player.reconnectToken,
+      phase: res.room.phase,
+    });
+    emitSnapshot(io, roomManager, res.room);
+
+    if (res.room.phase !== RoundPhase.LOBBY && res.player.role) {
+      emitPrivateRoleToPlayer(io, roomManager, res.room, res.player);
+    }
+  });
+
+  socket.on("start_game", ({ roomCode } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) {
+      emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+    if (actor.id !== room.hostId) {
+      emitRoomError(socket, "Hanya host yang bisa memulai permainan.");
+      return;
+    }
+    if (room.phase !== RoundPhase.LOBBY) {
+      emitRoomError(socket, "Permainan sudah dimulai.");
+      return;
+    }
+
+    const res = startRound(room, wordBank);
+    if (!res.ok) {
+      emitRoomError(socket, res.error);
+      return;
+    }
+
+    roomManager.clearPhaseTimeout(room.code);
+    roomManager.bumpVersion(room);
+    emitAllPrivateRoles(io, roomManager, room);
+    emitSnapshot(io, roomManager, room);
+  });
+
+  socket.on("advance_reveal", ({ roomCode } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) {
+      emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+    if (room.phase !== RoundPhase.REVEAL) {
+      emitRoomError(socket, "Fase reveal tidak aktif.");
+      return;
+    }
+
+    if (!room.phaseAcks.includes(actor.id)) {
+      room.phaseAcks.push(actor.id);
+    }
+
+    const activePlayers = room.players.filter((p) => p.isConnected);
+    const allReady =
+      activePlayers.length > 0 &&
+      activePlayers.every((p) => room.phaseAcks.includes(p.id));
+
+    if (allReady) {
+      room.phase = RoundPhase.DISCUSSION;
+      room.phaseAcks = [];
+      room.phaseEndsAt = room.config.useTimer
+        ? Date.now() + room.config.timerSeconds * 1000
+        : null;
+      initDiscussionTurns(room);
+      scheduleTurnTimeout(io, roomManager, room);
+    }
+
+    roomManager.bumpVersion(room);
+    emitSnapshot(io, roomManager, room);
+  });
+
+  socket.on("start_voting", ({ roomCode } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) {
+      emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+    if (room.phase !== RoundPhase.DISCUSSION) {
+      emitRoomError(socket, "Voting hanya bisa dimulai saat diskusi.");
+      return;
+    }
+
+    const timerExpired =
+      room.config.useTimer &&
+      room.phaseEndsAt != null &&
+      Date.now() >= room.phaseEndsAt;
+
+    if (!actor.isAlive && !timerExpired) {
+      emitRoomError(
+        socket,
+        "Pemain yang sudah tereliminasi tidak bisa menekan siap voting.",
+      );
+      return;
+    }
+
+    if (actor.isAlive && !room.phaseAcks.includes(actor.id)) {
+      room.phaseAcks.push(actor.id);
+    }
+
+    const aliveConnected = room.players.filter(
+      (p) => p.isAlive && p.isConnected,
+    );
+    const allReady =
+      aliveConnected.length > 0 &&
+      aliveConnected.every((p) => room.phaseAcks.includes(p.id));
+
+    if (allReady || timerExpired) {
+      room.phase = RoundPhase.VOTING;
+      room.phaseAcks = [];
+      room.votes = {};
+      room.revealedVotes = {};
+      room.phaseEndsAt = null;
+      roomManager.clearTurnTimeout(room.code);
+      clearDiscussionTurns(room);
+    }
+
+    roomManager.bumpVersion(room);
+    emitSnapshot(io, roomManager, room);
+  });
+
+  socket.on(
+    "send_chat_message",
+    ({ roomCode, text, clientMessageId } = {}) => {
+      const code = normalizeRoomCode(roomCode) || boundRoomCode;
+      const { room, actor } = findBoundActor(
+        roomManager,
+        code,
+        boundPlayerId,
+        socket.id,
+      );
+      if (!room || !actor) {
+        emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+        return;
+      }
+      if (room.phase !== RoundPhase.DISCUSSION) {
+        emitRoomError(socket, "Chat hanya bisa dikirim saat sesi diskusi.");
+        return;
+      }
+      if (!actor.isAlive) {
+        emitRoomError(
+          socket,
+          "Pemain yang sudah tereliminasi tidak bisa mengirim pesan.",
+        );
+        return;
+      }
+
+      const cleanText = sanitizeText(text, 300);
+      if (!cleanText) return;
+
+      if (!room.turnsComplete) {
+        const order = Array.isArray(room.turnOrder) ? room.turnOrder : [];
+        const currentSpeakerId =
+          room.turnIndex >= 0 && room.turnIndex < order.length
+            ? order[room.turnIndex]
+            : null;
+        if (currentSpeakerId && currentSpeakerId !== actor.id) {
+          emitRoomError(socket, "Bukan giliran kamu untuk mengirim pesan.");
+          return;
+        }
+      }
+
+      const cleanClientId = sanitizeText(clientMessageId, 96);
+      io.to(room.code).emit("chat_message", {
+        id: cleanClientId || crypto.randomUUID(),
+        clientMessageId: cleanClientId || null,
+        roomCode: room.code,
+        senderId: actor.id,
+        senderName: actor.name,
+        avatarEmoji: actor.avatarEmoji ?? null,
+        avatarColorValue: actor.avatarColorValue ?? null,
+        text: cleanText,
+        timestamp: Date.now(),
+      });
+
+      if (!room.turnsComplete) {
+        advanceChatTurn(io, roomManager, room);
+      }
+    },
+  );
+
+  socket.on("submit_vote", ({ roomCode, targetPlayerId } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) {
+      emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+    if (room.phase !== RoundPhase.VOTING) {
+      emitRoomError(socket, "Fase voting tidak aktif.");
+      return;
+    }
+    if (!actor.isAlive) {
+      emitRoomError(socket, "Pemain yang sudah tereliminasi tidak bisa voting.");
+      return;
+    }
+
+    const cleanTargetId = sanitizeText(targetPlayerId, 64);
+    if (cleanTargetId === actor.id) {
+      emitRoomError(socket, "Kamu tidak bisa memilih dirimu sendiri.");
+      return;
+    }
+    const target = room.players.find(
+      (p) => p.id === cleanTargetId && p.isAlive,
+    );
+    if (!target) {
+      emitRoomError(socket, "Target voting tidak valid.");
+      return;
+    }
+
+    room.votes[actor.id] = target.id;
+
+    const alivePlayers = room.players.filter((p) => p.isAlive);
+    const allVoted =
+      alivePlayers.length > 0 &&
+      alivePlayers.every((p) => Boolean(room.votes[p.id]));
+
+    if (allVoted) {
+      const tallyOutcome = tallyVotes(room);
+      if (tallyOutcome.nextPhase === RoundPhase.DISCUSSION) {
+        scheduleTurnTimeout(io, roomManager, room);
+      }
+      roomManager.bumpVersion(room);
+      emitSnapshot(io, roomManager, room);
+
+      if (tallyOutcome.nextPhase === RoundPhase.ELIMINATION_REVEAL) {
+        scheduleEliminationAdvance(io, roomManager, room);
+      }
+      return;
+    }
+
+    roomManager.bumpVersion(room);
+    emitSnapshot(io, roomManager, room);
+  });
+
+  socket.on("submit_mr_white_guess", ({ roomCode, guess } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) {
+      emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+    if (room.phase !== RoundPhase.MR_WHITE_GUESS) {
+      emitRoomError(socket, "Fase tebakan Mr. White tidak aktif.");
+      return;
+    }
+    if (room.pendingMrWhitePlayerId !== actor.id) {
+      emitRoomError(socket, "Bukan giliran tebakan kamu.");
+      return;
+    }
+
+    resolveMrWhiteGuess(room, guess);
+    if (room.phase === RoundPhase.DISCUSSION) {
+      scheduleTurnTimeout(io, roomManager, room);
+    }
+    roomManager.bumpVersion(room);
+    emitSnapshot(io, roomManager, room);
+  });
+
+  socket.on("rematch", ({ roomCode } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) {
+      emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+    if (actor.id !== room.hostId) {
+      emitRoomError(socket, "Hanya host yang bisa memulai ronde baru.");
+      return;
+    }
+    if (room.phase !== RoundPhase.GAME_OVER) {
+      emitRoomError(socket, "Rematch hanya bisa dilakukan setelah ronde selesai.");
+      return;
+    }
+
+    const res = startRound(room, wordBank);
+    if (!res.ok) {
+      emitRoomError(socket, res.error);
+      return;
+    }
+
+    roomManager.clearPhaseTimeout(room.code);
+    roomManager.bumpVersion(room);
+    emitAllPrivateRoles(io, roomManager, room);
+    emitSnapshot(io, roomManager, room);
+  });
+
+  socket.on("leave_room", ({ roomCode } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    if (!code || !boundPlayerId) return;
+
+    const existingRoom = roomManager.getRoom(code);
+    const leavingPlayer = existingRoom?.players.find(
+      (p) => p.id === boundPlayerId,
+    );
+    const leavingName = leavingPlayer?.name || "Pemain";
+
+    socket.leave(code);
+    const updated = roomManager.removePlayer(code, boundPlayerId);
+    if (code === boundRoomCode) {
+      boundRoomCode = null;
+      boundPlayerId = null;
+    }
+    if (!updated) return;
+
+    // Jika permainan sedang berjalan atau sudah selesai, sesuaikan jumlah pemain.
+    if (updated.phase !== RoundPhase.LOBBY) {
+      // Fallback 1: tersisa < 3 pemain -> game tidak valid, kembalikan ke lobby.
+      if (updated.players.length < 3) {
+        roomManager.clearRoomTimers(updated.code);
+        resetRoomToLobby(updated);
+        roomManager.bumpVersion(updated);
+        io.to(updated.code).emit("room_error", {
+          message: `${leavingName} keluar. Pemain tersisa kurang dari 3, permainan dikembalikan ke lobby.`,
+        });
+        emitSnapshot(io, roomManager, updated);
+        return;
+      }
+
+      // Fallback 2: tersisa >= 3 pemain -> sesuaikan playerCount untuk ronde berikutnya.
+      syncConfigToPlayerCount(updated);
+
+      if (updated.phase === RoundPhase.GAME_OVER) {
+        roomManager.bumpVersion(updated);
+        emitSnapshot(io, roomManager, updated);
+        return;
+      }
+
+      // Jika Mr. White yang sedang menebak keluar, evaluasi pemenang.
+      if (
+        updated.phase === RoundPhase.MR_WHITE_GUESS &&
+        updated.pendingMrWhitePlayerId === leavingPlayer?.id
+      ) {
+        updated.pendingMrWhitePlayerId = null;
+        const winnerAfterLeave = evaluateWinner(updated);
+        if (winnerAfterLeave) {
+          roomManager.clearPhaseTimeout(updated.code);
+          roomManager.clearTurnTimeout(updated.code);
+          updated.winner = winnerAfterLeave;
+          updated.phase = RoundPhase.GAME_OVER;
+          updated.phaseEndsAt = null;
+          clearDiscussionTurns(updated);
+          io.to(updated.code).emit("room_error", {
+            message: `${leavingName} keluar saat giliran tebakan. Ronde selesai!`,
+          });
+        } else {
+          updated.roundNumber += 1;
+          updated.votes = {};
+          updated.phaseAcks = [];
+          updated.phase = RoundPhase.DISCUSSION;
+          updated.phaseEndsAt = updated.config.useTimer
+            ? Date.now() + updated.config.timerSeconds * 1000
+            : null;
+          initDiscussionTurns(updated);
+          scheduleTurnTimeout(io, roomManager, updated);
+        }
+        roomManager.bumpVersion(updated);
+        emitSnapshot(io, roomManager, updated);
+        return;
+      }
+
+      // Cek apakah keluarnya pemain langsung memicu kemenangan (mis. Undercover terakhir keluar).
+      const winner = evaluateWinner(updated);
+      if (winner) {
+        roomManager.clearPhaseTimeout(updated.code);
+        roomManager.clearTurnTimeout(updated.code);
+        updated.winner = winner;
+        updated.phase = RoundPhase.GAME_OVER;
+        updated.phaseEndsAt = null;
+        updated.pendingMrWhitePlayerId = null;
+        clearDiscussionTurns(updated);
+        roomManager.bumpVersion(updated);
+        io.to(updated.code).emit("room_error", {
+          message: `${leavingName} keluar dari permainan. Ronde berakhir otomatis!`,
+        });
+        emitSnapshot(io, roomManager, updated);
+        return;
+      }
+
+      // Jika sedang fase voting dan semua pemain hidup yang tersisa sudah vote, langsung hitung.
+      if (updated.phase === RoundPhase.VOTING) {
+        const alivePlayers = updated.players.filter((p) => p.isAlive);
+        const allVoted =
+          alivePlayers.length > 0 &&
+          alivePlayers.every((p) => Boolean(updated.votes[p.id]));
+        if (allVoted) {
+          const tallyOutcome = tallyVotes(updated);
+          if (tallyOutcome.nextPhase === RoundPhase.DISCUSSION) {
+            scheduleTurnTimeout(io, roomManager, updated);
+          }
+          roomManager.bumpVersion(updated);
+          emitSnapshot(io, roomManager, updated);
+          if (tallyOutcome.nextPhase === RoundPhase.ELIMINATION_REVEAL) {
+            scheduleEliminationAdvance(io, roomManager, updated);
+          }
+          return;
+        }
+      }
+
+      // Jika sedang diskusi, rapikan turnOrder & lanjutkan giliran bila perlu.
+      if (updated.phase === RoundPhase.DISCUSSION) {
+        updated.turnOrder = Array.isArray(updated.turnOrder)
+          ? updated.turnOrder.filter((id) => id !== leavingPlayer?.id)
+          : [];
+        if (updated.turnIndex >= updated.turnOrder.length) {
+          updated.turnIndex = 0;
+        }
+        const aliveConnected = updated.players.filter(
+          (p) => p.isAlive && p.isConnected,
+        );
+        if (aliveConnected.length <= 1) {
+          roomManager.clearTurnTimeout(updated.code);
+          updated.turnsComplete = true;
+          updated.turnEndsAt = null;
+        } else if (
+          updated.turnOrder[updated.turnIndex] == null ||
+          !updated.players.some(
+            (p) => p.id === updated.turnOrder[updated.turnIndex] && p.isAlive,
+          )
+        ) {
+          advanceChatTurn(io, roomManager, updated);
+          return;
+        }
+      }
+
+      roomManager.bumpVersion(updated);
+    }
+
+    emitSnapshot(io, roomManager, updated);
+  });
+
+  socket.on("disconnect", () => {
+    if (!boundRoomCode || !boundPlayerId) return;
+    const room = roomManager.getRoom(boundRoomCode);
+    if (!room) return;
+
+    const player = room.players.find((p) => p.id === boundPlayerId);
+    if (player && player.socketId === socket.id) {
+      player.isConnected = false;
+      player.socketId = null;
+
+      if (room.phase === RoundPhase.DISCUSSION && !room.turnsComplete) {
+        const aliveConnected = room.players.filter(
+          (p) => p.isAlive && p.isConnected,
+        );
+        const currentSpeakerId =
+          Array.isArray(room.turnOrder) &&
+          room.turnIndex >= 0 &&
+          room.turnIndex < room.turnOrder.length
+            ? room.turnOrder[room.turnIndex]
+            : null;
+        if (aliveConnected.length <= 1) {
+          roomManager.clearTurnTimeout(room.code);
+          room.turnsComplete = true;
+          room.turnEndsAt = null;
+        } else if (currentSpeakerId === player.id) {
+          advanceChatTurn(io, roomManager, room);
+          return;
+        }
+      }
+
+      roomManager.bumpVersion(room);
+      emitSnapshot(io, roomManager, room);
+
+      roomManager.scheduleHostMigration(room.code, player.id, (updatedRoom) => {
+        emitSnapshot(io, roomManager, updatedRoom);
+      });
+    }
+  });
+}
+
+
+
+================================================
+FILE: .github/workflows/deploy.yml
+================================================
+name: Deploy to Fedora 41
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Deploy over SSH
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+
+          PORT="${SSH_PORT:-22}"
+          TARGET_DIR="${DEPLOY_PATH:-/home/${SSH_USER}/apps/undercover-server}"
+
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          ssh -i ~/.ssh/deploy_key \
+            -p "$PORT" \
+            -o StrictHostKeyChecking=accept-new \
+            -o ConnectTimeout=15 \
+            "${SSH_USER}@${SSH_HOST}" \
+            "TARGET_DIR='${TARGET_DIR}' bash -s" <<'EOF'
+              set -euo pipefail
+              cd "$TARGET_DIR"
+
+              git fetch origin master
+              git reset --hard origin/master
+              npm ci --omit=dev
+
+              sudo /usr/bin/systemctl restart undercover-server
+              sleep 2
+
+              APP_PORT=$(grep -E '^PORT=' .env 2>/dev/null | cut -d '=' -f2 | tr -d '[:space:]' || true)
+              APP_PORT="${APP_PORT:-4000}"
+              curl -sf "http://127.0.0.1:${APP_PORT}/health"
+              echo ""
+              echo "Deploy succeeded."
+          EOF
+
+

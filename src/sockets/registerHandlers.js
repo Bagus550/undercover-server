@@ -56,22 +56,28 @@ function findBoundActor(roomManager, roomCode, playerId, socketId) {
 }
 
 function scheduleTurnTimeout(io, roomManager, room) {
-  if (room.phase !== RoundPhase.DISCUSSION || room.turnsComplete || !room.turnEndsAt) {
+  if (
+    room.phase !== RoundPhase.DISCUSSION ||
+    room.turnsComplete ||
+    !room.turnEndsAt
+  ) {
     roomManager.clearTurnTimeout(room.code);
     return;
   }
   const delayMs = Math.max(0, room.turnEndsAt - Date.now());
   roomManager.scheduleTurnTimeout(room.code, delayMs, (currentRoom) => {
-    if (currentRoom.phase !== RoundPhase.DISCUSSION || currentRoom.turnsComplete) return;
+    if (
+      currentRoom.phase !== RoundPhase.DISCUSSION ||
+      currentRoom.turnsComplete
+    )
+      return;
     advanceChatTurn(io, roomManager, currentRoom);
   });
 }
 
 function advanceChatTurn(io, roomManager, room) {
   roomManager.clearTurnTimeout(room.code);
-  const aliveConnected = room.players.filter(
-    (p) => p.isAlive && p.isConnected,
-  );
+  const aliveConnected = room.players.filter((p) => p.isAlive && p.isConnected);
   // Jika tersisa <= 1 pemain hidup yang terhubung, hentikan rotasi giliran chat.
   if (aliveConnected.length <= 1) {
     room.turnIndex = 0;
@@ -110,7 +116,8 @@ function advanceChatTurn(io, roomManager, room) {
   } else {
     room.turnIndex = nextIndex;
     room.turnsComplete = false;
-    room.turnEndsAt = Date.now() + (room.config.turnDurationSeconds || 25) * 1000;
+    room.turnEndsAt =
+      Date.now() + (room.config.turnDurationSeconds || 25) * 1000;
     scheduleTurnTimeout(io, roomManager, room);
   }
 
@@ -209,30 +216,36 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     },
   );
 
-  socket.on("check_reconnect", ({ roomCode, playerId, reconnectToken } = {}, cb) => {
-    const code = normalizeRoomCode(roomCode);
-    const cleanPlayerId = sanitizeText(playerId, 64);
-    const cleanToken = sanitizeText(reconnectToken, 128);
-    const room = roomManager.getRoom(code);
-    if (!room) {
-      cb?.({ ok: false, message: "Room sudah berakhir atau tidak ditemukan." });
-      return;
-    }
-    const existing = room.players.find(
-      (p) => p.id === cleanPlayerId && p.reconnectToken === cleanToken,
-    );
-    if (!existing) {
-      cb?.({ ok: false, message: "Sesi pemain tidak lagi berlaku." });
-      return;
-    }
-    cb?.({
-      ok: true,
-      roomCode: room.code,
-      phase: room.phase,
-      roundNumber: Math.max(1, room.roundNumber),
-      playerName: existing.name,
-    });
-  });
+  socket.on(
+    "check_reconnect",
+    ({ roomCode, playerId, reconnectToken } = {}, cb) => {
+      const code = normalizeRoomCode(roomCode);
+      const cleanPlayerId = sanitizeText(playerId, 64);
+      const cleanToken = sanitizeText(reconnectToken, 128);
+      const room = roomManager.getRoom(code);
+      if (!room) {
+        cb?.({
+          ok: false,
+          message: "Room sudah berakhir atau tidak ditemukan.",
+        });
+        return;
+      }
+      const existing = room.players.find(
+        (p) => p.id === cleanPlayerId && p.reconnectToken === cleanToken,
+      );
+      if (!existing) {
+        cb?.({ ok: false, message: "Sesi pemain tidak lagi berlaku." });
+        return;
+      }
+      cb?.({
+        ok: true,
+        roomCode: room.code,
+        phase: room.phase,
+        roundNumber: Math.max(1, room.roundNumber),
+        playerName: existing.name,
+      });
+    },
+  );
 
   socket.on("request_room_sync", ({ roomCode } = {}) => {
     const code = normalizeRoomCode(roomCode) || boundRoomCode;
@@ -250,44 +263,47 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     }
   });
 
-  socket.on("reconnect_room", ({ roomCode, playerId, reconnectToken } = {}, cb) => {
-    const code = normalizeRoomCode(roomCode);
-    const cleanPlayerId = sanitizeText(playerId, 64);
-    const cleanToken = sanitizeText(reconnectToken, 128);
+  socket.on(
+    "reconnect_room",
+    ({ roomCode, playerId, reconnectToken } = {}, cb) => {
+      const code = normalizeRoomCode(roomCode);
+      const cleanPlayerId = sanitizeText(playerId, 64);
+      const cleanToken = sanitizeText(reconnectToken, 128);
 
-    const res = roomManager.reconnectPlayer(code, {
-      playerId: cleanPlayerId,
-      reconnectToken: cleanToken,
-      socketId: socket.id,
-    });
+      const res = roomManager.reconnectPlayer(code, {
+        playerId: cleanPlayerId,
+        reconnectToken: cleanToken,
+        socketId: socket.id,
+      });
 
-    if (!res.ok) {
-      cb?.({ ok: false, message: res.error });
-      emitRoomError(socket, res.error);
-      return;
-    }
-
-    if (res.previousSocketId && res.previousSocketId !== socket.id) {
-      const oldSocket = io.sockets.sockets.get(res.previousSocketId);
-      if (oldSocket) {
-        oldSocket.leave(res.room.code);
+      if (!res.ok) {
+        cb?.({ ok: false, message: res.error });
+        emitRoomError(socket, res.error);
+        return;
       }
-    }
 
-    bindSocketToPlayer(res.room.code, res.player.id);
-    cb?.({
-      ok: true,
-      roomCode: res.room.code,
-      playerId: res.player.id,
-      reconnectToken: res.player.reconnectToken,
-      phase: res.room.phase,
-    });
-    emitSnapshot(io, roomManager, res.room);
+      if (res.previousSocketId && res.previousSocketId !== socket.id) {
+        const oldSocket = io.sockets.sockets.get(res.previousSocketId);
+        if (oldSocket) {
+          oldSocket.leave(res.room.code);
+        }
+      }
 
-    if (res.room.phase !== RoundPhase.LOBBY && res.player.role) {
-      emitPrivateRoleToPlayer(io, roomManager, res.room, res.player);
-    }
-  });
+      bindSocketToPlayer(res.room.code, res.player.id);
+      cb?.({
+        ok: true,
+        roomCode: res.room.code,
+        playerId: res.player.id,
+        reconnectToken: res.player.reconnectToken,
+        phase: res.room.phase,
+      });
+      emitSnapshot(io, roomManager, res.room);
+
+      if (res.room.phase !== RoundPhase.LOBBY && res.player.role) {
+        emitPrivateRoleToPlayer(io, roomManager, res.room, res.player);
+      }
+    },
+  );
 
   socket.on("start_game", ({ roomCode } = {}) => {
     const code = normalizeRoomCode(roomCode) || boundRoomCode;
@@ -404,78 +420,80 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
       aliveConnected.every((p) => room.phaseAcks.includes(p.id));
 
     if (allReady || timerExpired) {
+      const votingSeconds = Math.max(
+        30,
+        Math.min(room.config.timerSeconds || 60, 120),
+      );
       room.phase = RoundPhase.VOTING;
       room.phaseAcks = [];
       room.votes = {};
       room.revealedVotes = {};
-      room.phaseEndsAt = null;
+      room.phaseEndsAt = Date.now() + votingSeconds * 1000;
       roomManager.clearTurnTimeout(room.code);
       clearDiscussionTurns(room);
+      scheduleVotingTimeout(io, roomManager, room);
     }
 
     roomManager.bumpVersion(room);
     emitSnapshot(io, roomManager, room);
   });
 
-  socket.on(
-    "send_chat_message",
-    ({ roomCode, text, clientMessageId } = {}) => {
-      const code = normalizeRoomCode(roomCode) || boundRoomCode;
-      const { room, actor } = findBoundActor(
-        roomManager,
-        code,
-        boundPlayerId,
-        socket.id,
+  socket.on("send_chat_message", ({ roomCode, text, clientMessageId } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) {
+      emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+    if (room.phase !== RoundPhase.DISCUSSION) {
+      emitRoomError(socket, "Chat hanya bisa dikirim saat sesi diskusi.");
+      return;
+    }
+    if (!actor.isAlive) {
+      emitRoomError(
+        socket,
+        "Pemain yang sudah tereliminasi tidak bisa mengirim pesan.",
       );
-      if (!room || !actor) {
-        emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+
+    const cleanText = sanitizeText(text, 300);
+    if (!cleanText) return;
+
+    if (!room.turnsComplete) {
+      const order = Array.isArray(room.turnOrder) ? room.turnOrder : [];
+      const currentSpeakerId =
+        room.turnIndex >= 0 && room.turnIndex < order.length
+          ? order[room.turnIndex]
+          : null;
+      if (currentSpeakerId && currentSpeakerId !== actor.id) {
+        emitRoomError(socket, "Bukan giliran kamu untuk mengirim pesan.");
         return;
       }
-      if (room.phase !== RoundPhase.DISCUSSION) {
-        emitRoomError(socket, "Chat hanya bisa dikirim saat sesi diskusi.");
-        return;
-      }
-      if (!actor.isAlive) {
-        emitRoomError(
-          socket,
-          "Pemain yang sudah tereliminasi tidak bisa mengirim pesan.",
-        );
-        return;
-      }
+    }
 
-      const cleanText = sanitizeText(text, 300);
-      if (!cleanText) return;
+    const cleanClientId = sanitizeText(clientMessageId, 96);
+    io.to(room.code).emit("chat_message", {
+      id: cleanClientId || crypto.randomUUID(),
+      clientMessageId: cleanClientId || null,
+      roomCode: room.code,
+      senderId: actor.id,
+      senderName: actor.name,
+      avatarEmoji: actor.avatarEmoji ?? null,
+      avatarColorValue: actor.avatarColorValue ?? null,
+      text: cleanText,
+      timestamp: Date.now(),
+    });
 
-      if (!room.turnsComplete) {
-        const order = Array.isArray(room.turnOrder) ? room.turnOrder : [];
-        const currentSpeakerId =
-          room.turnIndex >= 0 && room.turnIndex < order.length
-            ? order[room.turnIndex]
-            : null;
-        if (currentSpeakerId && currentSpeakerId !== actor.id) {
-          emitRoomError(socket, "Bukan giliran kamu untuk mengirim pesan.");
-          return;
-        }
-      }
-
-      const cleanClientId = sanitizeText(clientMessageId, 96);
-      io.to(room.code).emit("chat_message", {
-        id: cleanClientId || crypto.randomUUID(),
-        clientMessageId: cleanClientId || null,
-        roomCode: room.code,
-        senderId: actor.id,
-        senderName: actor.name,
-        avatarEmoji: actor.avatarEmoji ?? null,
-        avatarColorValue: actor.avatarColorValue ?? null,
-        text: cleanText,
-        timestamp: Date.now(),
-      });
-
-      if (!room.turnsComplete) {
-        advanceChatTurn(io, roomManager, room);
-      }
-    },
-  );
+    if (!room.turnsComplete) {
+      advanceChatTurn(io, roomManager, room);
+    }
+  });
 
   socket.on("submit_vote", ({ roomCode, targetPlayerId } = {}) => {
     const code = normalizeRoomCode(roomCode) || boundRoomCode;
@@ -494,7 +512,10 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
       return;
     }
     if (!actor.isAlive) {
-      emitRoomError(socket, "Pemain yang sudah tereliminasi tidak bisa voting.");
+      emitRoomError(
+        socket,
+        "Pemain yang sudah tereliminasi tidak bisa voting.",
+      );
       return;
     }
 
@@ -513,10 +534,10 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
 
     room.votes[actor.id] = target.id;
 
-    const alivePlayers = room.players.filter((p) => p.isAlive);
+    const activeVoters = room.players.filter((p) => p.isAlive && p.isConnected);
     const allVoted =
-      alivePlayers.length > 0 &&
-      alivePlayers.every((p) => Boolean(room.votes[p.id]));
+      activeVoters.length > 0 &&
+      activeVoters.every((p) => Boolean(room.votes[p.id]));
 
     if (allVoted) {
       const tallyOutcome = tallyVotes(room);
@@ -582,7 +603,10 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
       return;
     }
     if (room.phase !== RoundPhase.GAME_OVER) {
-      emitRoomError(socket, "Rematch hanya bisa dilakukan setelah ronde selesai.");
+      emitRoomError(
+        socket,
+        "Rematch hanya bisa dilakukan setelah ronde selesai.",
+      );
       return;
     }
 
@@ -751,6 +775,37 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     if (player && player.socketId === socket.id) {
       player.isConnected = false;
       player.socketId = null;
+
+      if (room.votes && room.votes[player.id]) {
+        delete room.votes[player.id];
+      }
+
+      if (room.phase === RoundPhase.VOTING) {
+        const voters = getVotingVoters(room); // isAlive && isConnected
+        const allVoted =
+          voters.length > 0 && voters.every((p) => Boolean(room.votes[p.id]));
+
+        if (allVoted) {
+          roomManager.clearPhaseTimeout(room.code);
+          const tallyOutcome = tallyVotes(room);
+          if (tallyOutcome.nextPhase === RoundPhase.DISCUSSION) {
+            scheduleTurnTimeout(io, roomManager, room);
+          }
+          roomManager.bumpVersion(room);
+          emitSnapshot(io, roomManager, room);
+          if (tallyOutcome.nextPhase === RoundPhase.ELIMINATION_REVEAL) {
+            scheduleEliminationAdvance(io, roomManager, room);
+          }
+          roomManager.scheduleHostMigration(
+            room.code,
+            player.id,
+            (updatedRoom) => {
+              emitSnapshot(io, roomManager, updatedRoom);
+            },
+          );
+          return;
+        }
+      }
 
       if (room.phase === RoundPhase.DISCUSSION && !room.turnsComplete) {
         const aliveConnected = room.players.filter(
