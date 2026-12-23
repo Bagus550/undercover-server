@@ -78,48 +78,31 @@ function scheduleTurnTimeout(io, roomManager, room) {
 function advanceChatTurn(io, roomManager, room) {
   roomManager.clearTurnTimeout(room.code);
   const aliveConnected = room.players.filter((p) => p.isAlive && p.isConnected);
-  // Jika tersisa <= 1 pemain hidup yang terhubung, hentikan rotasi giliran chat.
   if (aliveConnected.length <= 1) {
     room.turnIndex = 0;
-    room.turnsComplete = true;
-    room.turnEndsAt = null;
-    roomManager.bumpVersion(room);
-    emitSnapshot(io, roomManager, room);
-    return;
-  }
-
-  const order = Array.isArray(room.turnOrder) ? room.turnOrder : [];
-  if (order.length === 0) {
-    room.turnIndex = 0;
-    room.turnsComplete = true;
-    room.turnEndsAt = null;
-    roomManager.bumpVersion(room);
-    emitSnapshot(io, roomManager, room);
-    return;
-  }
-
-  let nextIndex = -1;
-  const startIndex = Number.isInteger(room.turnIndex) ? room.turnIndex : -1;
-  for (let step = 1; step <= order.length; step += 1) {
-    const candidateIndex = (startIndex + step) % order.length;
-    const candidate = room.players.find((p) => p.id === order[candidateIndex]);
-    if (candidate && candidate.isAlive && candidate.isConnected) {
-      nextIndex = candidateIndex;
-      break;
-    }
-  }
-
-  if (nextIndex < 0) {
-    room.turnIndex = 0;
-    room.turnsComplete = true;
-    room.turnEndsAt = null;
-  } else {
-    room.turnIndex = nextIndex;
     room.turnsComplete = false;
-    room.turnEndsAt =
-      Date.now() + (room.config.turnDurationSeconds || 25) * 1000;
-    scheduleTurnTimeout(io, roomManager, room);
+    room.turnEndsAt = null;
+    roomManager.bumpVersion(room);
+    emitSnapshot(io, roomManager, room);
+    return;
   }
+
+  // Jaga turnOrder tetap sinkron dengan pemain hidup & terhubung
+  const connectedIds = aliveConnected.map((p) => p.id);
+  const currentOrder = Array.isArray(room.turnOrder) ? room.turnOrder : [];
+  const nextOrder = currentOrder.filter((id) => connectedIds.includes(id));
+  for (const id of connectedIds) {
+    if (!nextOrder.includes(id)) nextOrder.push(id);
+  }
+  room.turnOrder = nextOrder;
+
+  const startIndex = Number.isInteger(room.turnIndex) ? room.turnIndex : -1;
+  const nextIndex = (startIndex + 1) % room.turnOrder.length;
+
+  room.turnIndex = nextIndex;
+  room.turnsComplete = false;
+  room.turnEndsAt = Date.now() + (room.config.turnDurationSeconds || 25) * 1000;
+  scheduleTurnTimeout(io, roomManager, room);
 
   roomManager.bumpVersion(room);
   emitSnapshot(io, roomManager, room);
@@ -465,16 +448,15 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     const cleanText = sanitizeText(text, 300);
     if (!cleanText) return;
 
-    if (!room.turnsComplete) {
-      const order = Array.isArray(room.turnOrder) ? room.turnOrder : [];
-      const currentSpeakerId =
-        room.turnIndex >= 0 && room.turnIndex < order.length
-          ? order[room.turnIndex]
-          : null;
-      if (currentSpeakerId && currentSpeakerId !== actor.id) {
-        emitRoomError(socket, "Bukan giliran kamu untuk mengirim pesan.");
-        return;
-      }
+    const order = Array.isArray(room.turnOrder) ? room.turnOrder : [];
+    const currentSpeakerId =
+      room.turnIndex >= 0 && room.turnIndex < order.length
+        ? order[room.turnIndex]
+        : null;
+
+    if (!currentSpeakerId || currentSpeakerId !== actor.id) {
+      emitRoomError(socket, "Bukan giliran kamu untuk mengirim pesan.");
+      return;
     }
 
     const cleanClientId = sanitizeText(clientMessageId, 96);
@@ -716,15 +698,18 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
 
       // Jika sedang fase voting dan semua pemain hidup yang tersisa sudah vote, langsung hitung.
       if (updated.phase === RoundPhase.VOTING) {
-        const alivePlayers = updated.players.filter((p) => p.isAlive);
+        const voters = getVotingVoters(updated);
         const allVoted =
-          alivePlayers.length > 0 &&
-          alivePlayers.every((p) => Boolean(updated.votes[p.id]));
+          voters.length > 0 &&
+          voters.every((p) => Boolean(updated.votes[p.id]));
         if (allVoted) {
+          roomManager.clearPhaseTimeout(updated.code);
           const tallyOutcome = tallyVotes(updated);
+
           if (tallyOutcome.nextPhase === RoundPhase.DISCUSSION) {
             scheduleTurnTimeout(io, roomManager, updated);
           }
+
           roomManager.bumpVersion(updated);
           emitSnapshot(io, roomManager, updated);
           if (tallyOutcome.nextPhase === RoundPhase.ELIMINATION_REVEAL) {
@@ -808,15 +793,24 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
       }
 
       if (room.phase === RoundPhase.DISCUSSION && !room.turnsComplete) {
-        const aliveConnected = room.players.filter(
-          (p) => p.isAlive && p.isConnected,
-        );
         const currentSpeakerId =
           Array.isArray(room.turnOrder) &&
           room.turnIndex >= 0 &&
           room.turnIndex < room.turnOrder.length
             ? room.turnOrder[room.turnIndex]
             : null;
+
+        // Hapus pemain yang putus dari urutan giliran chat
+        if (Array.isArray(room.turnOrder)) {
+          room.turnOrder = room.turnOrder.filter((id) => id !== player.id);
+          if (room.turnIndex >= room.turnOrder.length) {
+            room.turnIndex = 0;
+          }
+        }
+
+        const aliveConnected = room.players.filter(
+          (p) => p.isAlive && p.isConnected,
+        );
         if (aliveConnected.length <= 1) {
           roomManager.clearTurnTimeout(room.code);
           room.turnsComplete = true;

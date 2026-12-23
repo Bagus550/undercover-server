@@ -104,7 +104,7 @@ export function initDiscussionTurns(room) {
   ).length;
   room.turnOrder = aliveIds;
   room.turnIndex = 0;
-  room.turnsComplete = aliveConnectedCount <= 1;
+  room.turnsComplete = false;
   room.turnEndsAt = room.turnsComplete
     ? null
     : Date.now() + (room.config.turnDurationSeconds || 25) * 1000;
