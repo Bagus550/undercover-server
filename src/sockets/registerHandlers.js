@@ -206,7 +206,48 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     },
   );
 
-  socket.on("reconnect_room", ({ roomCode, playerId, reconnectToken } = {}) => {
+  socket.on("check_reconnect", ({ roomCode, playerId, reconnectToken } = {}, cb) => {
+    const code = normalizeRoomCode(roomCode);
+    const cleanPlayerId = sanitizeText(playerId, 64);
+    const cleanToken = sanitizeText(reconnectToken, 128);
+    const room = roomManager.getRoom(code);
+    if (!room) {
+      cb?.({ ok: false, message: "Room sudah berakhir atau tidak ditemukan." });
+      return;
+    }
+    const existing = room.players.find(
+      (p) => p.id === cleanPlayerId && p.reconnectToken === cleanToken,
+    );
+    if (!existing) {
+      cb?.({ ok: false, message: "Sesi pemain tidak lagi berlaku." });
+      return;
+    }
+    cb?.({
+      ok: true,
+      roomCode: room.code,
+      phase: room.phase,
+      roundNumber: Math.max(1, room.roundNumber),
+      playerName: existing.name,
+    });
+  });
+
+  socket.on("request_room_sync", ({ roomCode } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) return;
+    socket.join(room.code);
+    socket.emit("room_snapshot", roomManager.projectRoomSnapshot(room));
+    if (room.phase !== RoundPhase.LOBBY && actor.role) {
+      emitPrivateRoleToPlayer(io, roomManager, room, actor);
+    }
+  });
+
+  socket.on("reconnect_room", ({ roomCode, playerId, reconnectToken } = {}, cb) => {
     const code = normalizeRoomCode(roomCode);
     const cleanPlayerId = sanitizeText(playerId, 64);
     const cleanToken = sanitizeText(reconnectToken, 128);
@@ -218,6 +259,7 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     });
 
     if (!res.ok) {
+      cb?.({ ok: false, message: res.error });
       emitRoomError(socket, res.error);
       return;
     }
@@ -230,6 +272,13 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     }
 
     bindSocketToPlayer(res.room.code, res.player.id);
+    cb?.({
+      ok: true,
+      roomCode: res.room.code,
+      playerId: res.player.id,
+      reconnectToken: res.player.reconnectToken,
+      phase: res.room.phase,
+    });
     emitSnapshot(io, roomManager, res.room);
 
     if (res.room.phase !== RoundPhase.LOBBY && res.player.role) {
