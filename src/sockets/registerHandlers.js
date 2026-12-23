@@ -841,6 +841,13 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
           room.turnEndsAt = null;
         } else if (currentSpeakerId === player.id) {
           advanceChatTurn(io, roomManager, room);
+          roomManager.scheduleHostMigration(
+            room.code,
+            player.id,
+            (updatedRoom) => {
+              emitSnapshot(io, roomManager, updatedRoom);
+            },
+          );
           return;
         }
       }
