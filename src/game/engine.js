@@ -286,6 +286,7 @@ export function tallyVotes(room) {
     room.pendingMrWhitePlayerId = null;
     room.roundNumber += 1;
     room.phase = RoundPhase.DISCUSSION;
+    room.phaseAcks = [];
     room.phaseEndsAt = room.config.useTimer
       ? Date.now() + room.config.timerSeconds * 1000
       : null;
@@ -323,6 +324,7 @@ export function tallyVotes(room) {
     room.pendingMrWhitePlayerId = null;
     room.roundNumber += 1;
     room.phase = RoundPhase.DISCUSSION;
+    room.phaseAcks = [];
     room.phaseEndsAt = room.config.useTimer
       ? Date.now() + room.config.timerSeconds * 1000
       : null;
@@ -391,6 +393,7 @@ export function completeEliminationReveal(room) {
 
   room.roundNumber += 1;
   room.phase = RoundPhase.DISCUSSION;
+  room.phaseAcks = [];
   room.phaseEndsAt = room.config.useTimer
     ? Date.now() + room.config.timerSeconds * 1000
     : null;
@@ -437,6 +440,7 @@ export function resolveMrWhiteGuess(room, guess) {
   } else {
     room.roundNumber += 1;
     room.votes = {};
+    room.phaseAcks = [];
     room.phase = RoundPhase.DISCUSSION;
     room.phaseEndsAt = room.config.useTimer
       ? Date.now() + room.config.timerSeconds * 1000

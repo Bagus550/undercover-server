@@ -371,21 +371,45 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
       emitRoomError(socket, "Sesi pemain tidak ditemukan.");
       return;
     }
-    if (actor.id !== room.hostId) {
-      emitRoomError(socket, "Hanya host yang bisa memulai voting.");
-      return;
-    }
     if (room.phase !== RoundPhase.DISCUSSION) {
       emitRoomError(socket, "Voting hanya bisa dimulai saat diskusi.");
       return;
     }
 
-    room.phase = RoundPhase.VOTING;
-    room.votes = {};
-    room.revealedVotes = {};
-    room.phaseEndsAt = null;
-    roomManager.clearTurnTimeout(room.code);
-    clearDiscussionTurns(room);
+    const timerExpired =
+      room.config.useTimer &&
+      room.phaseEndsAt != null &&
+      Date.now() >= room.phaseEndsAt;
+
+    if (!actor.isAlive && !timerExpired) {
+      emitRoomError(
+        socket,
+        "Pemain yang sudah tereliminasi tidak bisa menekan siap voting.",
+      );
+      return;
+    }
+
+    if (actor.isAlive && !room.phaseAcks.includes(actor.id)) {
+      room.phaseAcks.push(actor.id);
+    }
+
+    const aliveConnected = room.players.filter(
+      (p) => p.isAlive && p.isConnected,
+    );
+    const allReady =
+      aliveConnected.length > 0 &&
+      aliveConnected.every((p) => room.phaseAcks.includes(p.id));
+
+    if (allReady || timerExpired) {
+      room.phase = RoundPhase.VOTING;
+      room.phaseAcks = [];
+      room.votes = {};
+      room.revealedVotes = {};
+      room.phaseEndsAt = null;
+      roomManager.clearTurnTimeout(room.code);
+      clearDiscussionTurns(room);
+    }
+
     roomManager.bumpVersion(room);
     emitSnapshot(io, roomManager, room);
   });

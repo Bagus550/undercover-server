@@ -342,6 +342,10 @@ export class RoomManager {
         : null,
       votes: showVotes ? { ...room.revealedVotes } : {},
       submittedVoterIds: Object.keys(room.votes),
+      votingReadyPlayerIds:
+        room.phase === RoundPhase.DISCUSSION && Array.isArray(room.phaseAcks)
+          ? [...room.phaseAcks]
+          : [],
       lastVoteResult: room.lastVoteResult
         ? {
             outcome: room.lastVoteResult.outcome,
