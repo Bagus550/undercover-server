@@ -17,6 +17,21 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
+function handleTieWithTwoAlive(room) {
+  room.consecutiveTieRounds = (room.consecutiveTieRounds ?? 0) + 1;
+  if (room.consecutiveTieRounds >= 2) {
+    const fallbackWinner = evaluateWinner(room) ?? Role.CIVILIAN;
+    room.winner = fallbackWinner;
+    room.phase = RoundPhase.GAME_OVER;
+    room.phaseEndsAt = null;
+    room.pendingMrWhitePlayerId = null;
+    clearDiscussionTurns(room);
+    room.updatedAt = Date.now();
+    return { nextPhase: RoundPhase.GAME_OVER, outcome: VoteOutcome.TIE_SKIP };
+  }
+  return null;
+}
+
 export function normalizeSettings(raw = {}, fallback = {}) {
   const rawPlayerCount = Number(raw.playerCount ?? fallback.playerCount ?? 4);
   const playerCount = clamp(
@@ -152,6 +167,7 @@ export function resetRoomToLobby(room) {
   room.phaseAcks = [];
   room.votes = {};
   room.revealedVotes = {};
+  room.consecutiveTieRounds = 0;
   room.lastVoteResult = null;
   room.lastEliminatedPlayerId = null;
   room.pendingMrWhitePlayerId = null;
@@ -236,6 +252,7 @@ export function startRound(room, wordBank) {
   room.phaseAcks = [];
   room.votes = {};
   room.revealedVotes = {};
+  room.consecutiveTieRounds = 0;
   room.lastVoteResult = null;
   room.lastEliminatedPlayerId = null;
   room.pendingMrWhitePlayerId = null;
@@ -323,6 +340,13 @@ export function tallyVotes(room) {
       tiedPlayerIds: [],
       tally,
     };
+
+    // 👇 1. Taruh di sini (cabang tidak ada suara)
+    if (alivePlayers.length <= 2) {
+      const tieOutcome = handleTieWithTwoAlive(room);
+      if (tieOutcome) return tieOutcome;
+    }
+
     const showdownMrWhite = findFinalShowdownMrWhite(room);
     if (showdownMrWhite) {
       room.pendingMrWhitePlayerId = showdownMrWhite.id;
@@ -361,6 +385,12 @@ export function tallyVotes(room) {
       tally,
     };
 
+    // 👇 2. Taruh di sini juga (cabang suara seri)
+    if (alivePlayers.length <= 2) {
+      const tieOutcome = handleTieWithTwoAlive(room);
+      if (tieOutcome) return tieOutcome;
+    }
+
     const showdownMrWhite = findFinalShowdownMrWhite(room);
     if (showdownMrWhite) {
       room.pendingMrWhitePlayerId = showdownMrWhite.id;
@@ -386,6 +416,9 @@ export function tallyVotes(room) {
     room.updatedAt = Date.now();
     return { nextPhase: RoundPhase.DISCUSSION, outcome: VoteOutcome.TIE_SKIP };
   }
+
+  // 👇 3. Reset counter karena ada yang tereliminasi
+  room.consecutiveTieRounds = 0;
 
   const targetId = topIds[0];
   const target = room.players.find((p) => p.id === targetId);

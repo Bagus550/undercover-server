@@ -21,6 +21,15 @@ function normalizeRoomCode(value) {
   return sanitizeText(value, 12).toUpperCase();
 }
 
+function emitRoomNotice(io, room, message) {
+  if (!room || room.phase === RoundPhase.LOBBY) return;
+  io.to(room.code).emit("room_notice", {
+    roomCode: room.code,
+    message,
+    timestamp: Date.now(),
+  });
+}
+
 function emitRoomError(socket, message) {
   socket.emit("room_error", { message });
 }
