@@ -305,6 +305,23 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
         }
       }
 
+      socket.join(res.room.code);
+      bindSocketToPlayer(res.room.code, res.player.id);
+      cb?.({
+        ok: true,
+        roomCode: res.room.code,
+        playerId: res.player.id,
+        reconnectToken: res.player.reconnectToken,
+        phase: res.room.phase,
+      });
+      emitSnapshot(io, roomManager, res.room);
+      if (res.room.phase !== RoundPhase.LOBBY) {
+        socket.emit(
+          "private_role",
+          roomManager.projectPrivateRole(res.room, res.player),
+        );
+      }
+
       bindSocketToPlayer(res.room.code, res.player.id);
       cb?.({
         ok: true,
