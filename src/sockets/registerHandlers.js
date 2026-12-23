@@ -3,9 +3,12 @@ import { RoundPhase } from "../game/types.js";
 import {
   clearDiscussionTurns,
   completeEliminationReveal,
+  evaluateWinner,
   initDiscussionTurns,
+  resetRoomToLobby,
   resolveMrWhiteGuess,
   startRound,
+  syncConfigToPlayerCount,
   tallyVotes,
 } from "../game/engine.js";
 
@@ -599,15 +602,144 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     const code = normalizeRoomCode(roomCode) || boundRoomCode;
     if (!code || !boundPlayerId) return;
 
+    const existingRoom = roomManager.getRoom(code);
+    const leavingPlayer = existingRoom?.players.find(
+      (p) => p.id === boundPlayerId,
+    );
+    const leavingName = leavingPlayer?.name || "Pemain";
+
     socket.leave(code);
     const updated = roomManager.removePlayer(code, boundPlayerId);
     if (code === boundRoomCode) {
       boundRoomCode = null;
       boundPlayerId = null;
     }
-    if (updated) {
-      emitSnapshot(io, roomManager, updated);
+    if (!updated) return;
+
+    // Jika permainan sedang berjalan atau sudah selesai, sesuaikan jumlah pemain.
+    if (updated.phase !== RoundPhase.LOBBY) {
+      // Fallback 1: tersisa < 3 pemain -> game tidak valid, kembalikan ke lobby.
+      if (updated.players.length < 3) {
+        roomManager.clearRoomTimers(updated.code);
+        resetRoomToLobby(updated);
+        roomManager.bumpVersion(updated);
+        io.to(updated.code).emit("room_error", {
+          message: `${leavingName} keluar. Pemain tersisa kurang dari 3, permainan dikembalikan ke lobby.`,
+        });
+        emitSnapshot(io, roomManager, updated);
+        return;
+      }
+
+      // Fallback 2: tersisa >= 3 pemain -> sesuaikan playerCount untuk ronde berikutnya.
+      syncConfigToPlayerCount(updated);
+
+      if (updated.phase === RoundPhase.GAME_OVER) {
+        roomManager.bumpVersion(updated);
+        emitSnapshot(io, roomManager, updated);
+        return;
+      }
+
+      // Jika Mr. White yang sedang menebak keluar, evaluasi pemenang.
+      if (
+        updated.phase === RoundPhase.MR_WHITE_GUESS &&
+        updated.pendingMrWhitePlayerId === leavingPlayer?.id
+      ) {
+        updated.pendingMrWhitePlayerId = null;
+        const winnerAfterLeave = evaluateWinner(updated);
+        if (winnerAfterLeave) {
+          roomManager.clearPhaseTimeout(updated.code);
+          roomManager.clearTurnTimeout(updated.code);
+          updated.winner = winnerAfterLeave;
+          updated.phase = RoundPhase.GAME_OVER;
+          updated.phaseEndsAt = null;
+          clearDiscussionTurns(updated);
+          io.to(updated.code).emit("room_error", {
+            message: `${leavingName} keluar saat giliran tebakan. Ronde selesai!`,
+          });
+        } else {
+          updated.roundNumber += 1;
+          updated.votes = {};
+          updated.phaseAcks = [];
+          updated.phase = RoundPhase.DISCUSSION;
+          updated.phaseEndsAt = updated.config.useTimer
+            ? Date.now() + updated.config.timerSeconds * 1000
+            : null;
+          initDiscussionTurns(updated);
+          scheduleTurnTimeout(io, roomManager, updated);
+        }
+        roomManager.bumpVersion(updated);
+        emitSnapshot(io, roomManager, updated);
+        return;
+      }
+
+      // Cek apakah keluarnya pemain langsung memicu kemenangan (mis. Undercover terakhir keluar).
+      const winner = evaluateWinner(updated);
+      if (winner) {
+        roomManager.clearPhaseTimeout(updated.code);
+        roomManager.clearTurnTimeout(updated.code);
+        updated.winner = winner;
+        updated.phase = RoundPhase.GAME_OVER;
+        updated.phaseEndsAt = null;
+        updated.pendingMrWhitePlayerId = null;
+        clearDiscussionTurns(updated);
+        roomManager.bumpVersion(updated);
+        io.to(updated.code).emit("room_error", {
+          message: `${leavingName} keluar dari permainan. Ronde berakhir otomatis!`,
+        });
+        emitSnapshot(io, roomManager, updated);
+        return;
+      }
+
+      // Jika sedang fase voting dan semua pemain hidup yang tersisa sudah vote, langsung hitung.
+      if (updated.phase === RoundPhase.VOTING) {
+        const alivePlayers = updated.players.filter((p) => p.isAlive);
+        const allVoted =
+          alivePlayers.length > 0 &&
+          alivePlayers.every((p) => Boolean(updated.votes[p.id]));
+        if (allVoted) {
+          const tallyOutcome = tallyVotes(updated);
+          if (tallyOutcome.nextPhase === RoundPhase.DISCUSSION) {
+            scheduleTurnTimeout(io, roomManager, updated);
+          }
+          roomManager.bumpVersion(updated);
+          emitSnapshot(io, roomManager, updated);
+          if (tallyOutcome.nextPhase === RoundPhase.ELIMINATION_REVEAL) {
+            scheduleEliminationAdvance(io, roomManager, updated);
+          }
+          return;
+        }
+      }
+
+      // Jika sedang diskusi, rapikan turnOrder & lanjutkan giliran bila perlu.
+      if (updated.phase === RoundPhase.DISCUSSION) {
+        updated.turnOrder = Array.isArray(updated.turnOrder)
+          ? updated.turnOrder.filter((id) => id !== leavingPlayer?.id)
+          : [];
+        if (updated.turnIndex >= updated.turnOrder.length) {
+          updated.turnIndex = 0;
+        }
+        const aliveConnected = updated.players.filter(
+          (p) => p.isAlive && p.isConnected,
+        );
+        if (aliveConnected.length <= 1) {
+          roomManager.clearTurnTimeout(updated.code);
+          updated.turnsComplete = true;
+          updated.turnEndsAt = null;
+        } else if (
+          updated.turnOrder[updated.turnIndex] == null ||
+          !updated.players.some(
+            (p) => p.id === updated.turnOrder[updated.turnIndex] && p.isAlive,
+          )
+        ) {
+          advanceChatTurn(io, roomManager, updated);
+          return;
+        }
+      }
+
+      roomManager.bumpVersion(updated);
     }
+
+    emitSnapshot(io, roomManager, updated);
   });
 
   socket.on("disconnect", () => {

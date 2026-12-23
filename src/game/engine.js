@@ -117,6 +117,49 @@ export function clearDiscussionTurns(room) {
   room.turnsComplete = false;
 }
 
+export function syncConfigToPlayerCount(room) {
+  const nextCount = clamp(room.players.length, 3, 12);
+  room.config.playerCount = nextCount;
+  const maxInfiltrators = nextCount - 1;
+  room.config.undercoverCount = clamp(
+    room.config.undercoverCount ?? 1,
+    1,
+    maxInfiltrators,
+  );
+  const maxMrWhite = clamp(nextCount - 2, 0, 3);
+  room.config.mrWhiteCount = clamp(room.config.mrWhiteCount ?? 0, 0, maxMrWhite);
+  if (room.config.undercoverCount + room.config.mrWhiteCount > maxInfiltrators) {
+    room.config.mrWhiteCount = clamp(
+      maxInfiltrators - room.config.undercoverCount,
+      0,
+      maxMrWhite,
+    );
+  }
+}
+
+export function resetRoomToLobby(room) {
+  syncConfigToPlayerCount(room);
+  room.phase = RoundPhase.LOBBY;
+  room.roundNumber = 1;
+  room.activeWordPair = null;
+  room.phaseAcks = [];
+  room.votes = {};
+  room.revealedVotes = {};
+  room.lastVoteResult = null;
+  room.lastEliminatedPlayerId = null;
+  room.pendingMrWhitePlayerId = null;
+  room.winner = null;
+  room.phaseEndsAt = null;
+  clearDiscussionTurns(room);
+  room.players = room.players.map((p) => ({
+    ...p,
+    isAlive: true,
+    role: null,
+    secretWord: null,
+  }));
+  room.updatedAt = Date.now();
+}
+
 export function createDefaultConfig(overrides = {}) {
   return normalizeSettings(overrides);
 }
