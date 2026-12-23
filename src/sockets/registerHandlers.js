@@ -124,6 +124,30 @@ function scheduleEliminationAdvance(io, roomManager, room) {
   );
 }
 
+function getVotingVoters(room) {
+  return room.players.filter((p) => p.isAlive && p.isConnected);
+}
+
+function scheduleVotingTimeout(io, roomManager, room) {
+  if (room.phase !== RoundPhase.VOTING || !room.phaseEndsAt) {
+    roomManager.clearPhaseTimeout(room.code);
+    return;
+  }
+  const delayMs = Math.max(0, room.phaseEndsAt - Date.now());
+  roomManager.schedulePhaseTimeout(room.code, delayMs, (currentRoom) => {
+    if (currentRoom.phase !== RoundPhase.VOTING) return;
+    const tallyOutcome = tallyVotes(currentRoom);
+    if (tallyOutcome.nextPhase === RoundPhase.DISCUSSION) {
+      scheduleTurnTimeout(io, roomManager, currentRoom);
+    }
+    roomManager.bumpVersion(currentRoom);
+    emitSnapshot(io, roomManager, currentRoom);
+    if (tallyOutcome.nextPhase === RoundPhase.ELIMINATION_REVEAL) {
+      scheduleEliminationAdvance(io, roomManager, currentRoom);
+    }
+  });
+}
+
 export function registerHandlers(io, socket, roomManager, wordBank) {
   let boundRoomCode = null;
   let boundPlayerId = null;
@@ -732,7 +756,7 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
         );
         if (aliveConnected.length <= 1) {
           roomManager.clearTurnTimeout(updated.code);
-          updated.turnsComplete = true;
+          updated.turnsComplete = false;
           updated.turnEndsAt = null;
         } else if (
           updated.turnOrder[updated.turnIndex] == null ||
@@ -813,7 +837,7 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
         );
         if (aliveConnected.length <= 1) {
           roomManager.clearTurnTimeout(room.code);
-          room.turnsComplete = true;
+          room.turnsComplete = false;
           room.turnEndsAt = null;
         } else if (currentSpeakerId === player.id) {
           advanceChatTurn(io, roomManager, room);
