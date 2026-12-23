@@ -465,11 +465,12 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
         30,
         Math.min(room.config.timerSeconds || 60, 120),
       );
+      const VOTING_SECONDS = 20;
       room.phase = RoundPhase.VOTING;
       room.phaseAcks = [];
       room.votes = {};
       room.revealedVotes = {};
-      room.phaseEndsAt = Date.now() + votingSeconds * 1000;
+      room.phaseEndsAt = Date.now() + VOTING_SECONDS * 1000;
       roomManager.clearTurnTimeout(room.code);
       clearDiscussionTurns(room);
       scheduleVotingTimeout(io, roomManager, room);

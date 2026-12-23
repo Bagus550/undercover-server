@@ -83,8 +83,11 @@ export class RoomManager {
       lastEliminatedPlayerId: null,
       pendingMrWhitePlayerId: null,
       winner: null,
+      completedMatches: 0,
+      leaderboard: [],
       phaseEndsAt: null,
       turnOrder: [],
+
       turnIndex: 0,
       turnEndsAt: null,
       turnsComplete: false,
@@ -333,13 +336,14 @@ export class RoomManager {
         avatarColorValue: p.avatarColorValue,
         role: !p.isAlive || isGameOver ? p.role : null,
       })),
-      activeWordPair: isGameOver && room.activeWordPair
-        ? {
-            id: room.activeWordPair.id,
-            civilian: room.activeWordPair.civilian,
-            undercover: room.activeWordPair.undercover,
-          }
-        : null,
+      activeWordPair:
+        isGameOver && room.activeWordPair
+          ? {
+              id: room.activeWordPair.id,
+              civilian: room.activeWordPair.civilian,
+              undercover: room.activeWordPair.undercover,
+            }
+          : null,
       votes: showVotes ? { ...room.revealedVotes } : {},
       submittedVoterIds: Object.keys(room.votes),
       votingReadyPlayerIds:
@@ -357,6 +361,10 @@ export class RoomManager {
       lastEliminatedPlayerId: room.lastEliminatedPlayerId,
       pendingMrWhitePlayerId: room.pendingMrWhitePlayerId,
       winner: room.winner,
+      completedMatches: Number(room.completedMatches) || 0,
+      leaderboard: Array.isArray(room.leaderboard)
+        ? room.leaderboard.map((entry) => ({ ...entry }))
+        : [],
       phaseEndsAtEpochMs: room.phaseEndsAt,
       currentSpeakerId,
       turnEndsAtEpochMs: room.turnsComplete ? null : (room.turnEndsAt ?? null),
