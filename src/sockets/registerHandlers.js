@@ -307,6 +307,31 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
       emitSnapshot(io, roomManager, res.room);
 
       if (res.room.phase === RoundPhase.DISCUSSION && !res.room.turnsComplete) {
+        const aliveConnected = res.room.players.filter(
+          (p) => p.isAlive && p.isConnected,
+        );
+        const order = Array.isArray(res.room.turnOrder)
+          ? res.room.turnOrder
+          : [];
+        const hasValidSpeaker =
+          order.length > 0 &&
+          res.room.turnIndex >= 0 &&
+          res.room.turnIndex < order.length &&
+          aliveConnected.some((p) => p.id === order[res.room.turnIndex]);
+
+        if (
+          aliveConnected.length > 1 &&
+          (!hasValidSpeaker ||
+            !res.room.turnEndsAt ||
+            res.room.turnEndsAt <= Date.now())
+        ) {
+          if (order.length === 0) {
+            initDiscussionTurns(res.room);
+          } else {
+            advanceChatTurn(io, roomManager, res.room);
+            return;
+          }
+        }
         scheduleTurnTimeout(io, roomManager, res.room);
       }
     },
@@ -820,18 +845,24 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
       }
 
       if (room.phase === RoundPhase.DISCUSSION && !room.turnsComplete) {
-        const currentSpeakerId =
-          Array.isArray(room.turnOrder) &&
-          room.turnIndex >= 0 &&
-          room.turnIndex < room.turnOrder.length
-            ? room.turnOrder[room.turnIndex]
-            : null;
+        const orderBefore = Array.isArray(room.turnOrder) ? room.turnOrder : [];
+        const prevIndex =
+          room.turnIndex >= 0 && room.turnIndex < orderBefore.length
+            ? room.turnIndex
+            : -1;
+        const currentSpeakerId = prevIndex >= 0 ? orderBefore[prevIndex] : null;
 
-        // Hapus pemain yang putus dari urutan giliran chat
         if (Array.isArray(room.turnOrder)) {
           room.turnOrder = room.turnOrder.filter((id) => id !== player.id);
-          if (room.turnIndex >= room.turnOrder.length) {
+          if (room.turnOrder.length === 0) {
             room.turnIndex = 0;
+          } else if (currentSpeakerId === player.id) {
+            // Arahkan ke indeks sebelum geser agar advanceChatTurn melangkah ke speaker berikutnya.
+            room.turnIndex =
+              (prevIndex - 1 + room.turnOrder.length) % room.turnOrder.length;
+          } else if (prevIndex >= 0) {
+            const stillIndex = room.turnOrder.indexOf(currentSpeakerId);
+            room.turnIndex = stillIndex >= 0 ? stillIndex : 0;
           }
         }
 
@@ -842,7 +873,11 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
           roomManager.clearTurnTimeout(room.code);
           room.turnsComplete = false;
           room.turnEndsAt = null;
-        } else if (currentSpeakerId === player.id) {
+        } else if (
+          currentSpeakerId === player.id ||
+          !room.turnEndsAt ||
+          room.turnEndsAt <= Date.now()
+        ) {
           advanceChatTurn(io, roomManager, room);
           roomManager.scheduleHostMigration(
             room.code,
