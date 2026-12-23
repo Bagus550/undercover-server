@@ -24,39 +24,50 @@ export function recordRoundResultIfGameOver(room) {
     return;
   }
 
-  const currentMap = new Map(
-    (Array.isArray(room.leaderboard) ? room.leaderboard : []).map((e) => [
-      e.playerId,
-      { ...e },
+  const byKey = new Map(
+    (Array.isArray(room.leaderboard) ? room.leaderboard : []).map((entry) => [
+      entry.playerKey,
+      { ...entry },
     ]),
   );
 
   for (const player of room.players) {
-    const existing = currentMap.get(player.id) ?? {
-      playerId: player.id,
-      name: player.name,
-      avatarEmoji: player.avatarEmoji ?? null,
-      avatarColorValue: player.avatarColorValue ?? null,
-      points: 0,
-      wins: 0,
-      roundsPlayed: 0,
-    };
+    const key = player.id;
+    const delta = pointsForPlayer(player, room.winner);
+    const didWin = player.role === room.winner;
+    const existing = byKey.get(key);
 
-    const won = player.role === room.winner;
-    existing.name = player.name;
-    existing.avatarEmoji = player.avatarEmoji ?? null;
-    existing.avatarColorValue = player.avatarColorValue ?? null;
-    existing.roundsPlayed += 1;
-    if (won) {
-      existing.wins += 1;
-      existing.points += POINTS_WIN;
+    if (!existing) {
+      byKey.set(key, {
+        playerKey: key,
+        playerName: player.name,
+        avatarEmoji: player.avatarEmoji ?? null,
+        avatarColorValue: player.avatarColorValue ?? null,
+        totalScore: delta,
+        wins: didWin ? 1 : 0,
+        roundsPlayed: 1,
+        lastRoundDelta: delta,
+      });
+    } else {
+      byKey.set(key, {
+        ...existing,
+        playerName: player.name,
+        avatarEmoji: player.avatarEmoji ?? existing.avatarEmoji ?? null,
+        avatarColorValue:
+          player.avatarColorValue ?? existing.avatarColorValue ?? null,
+        totalScore: (Number(existing.totalScore) || 0) + delta,
+        wins: (Number(existing.wins) || 0) + (didWin ? 1 : 0),
+        roundsPlayed: (Number(existing.roundsPlayed) || 0) + 1,
+        lastRoundDelta: delta,
+      });
     }
-    currentMap.set(player.id, existing);
   }
 
-  room.leaderboard = Array.from(currentMap.values()).sort(
+  room.leaderboard = Array.from(byKey.values()).sort(
     (a, b) =>
-      b.points - a.points || b.wins - a.wins || a.name.localeCompare(b.name),
+      b.totalScore - a.totalScore ||
+      b.wins - a.wins ||
+      a.playerName.localeCompare(b.playerName),
   );
   room.completedMatches = (Number(room.completedMatches) || 0) + 1;
   room.roundScored = true;
@@ -599,58 +610,4 @@ function pointsForPlayer(player, winner) {
           : 0;
   const survivalBonus = player.isAlive ? 1 : 0;
   return base + survivalBonus;
-}
-
-export function recordRoundResultIfGameOver(room) {
-  if (room.phase !== RoundPhase.GAME_OVER || !room.winner || room.roundScored) {
-    return;
-  }
-
-  const byKey = new Map(
-    (Array.isArray(room.leaderboard) ? room.leaderboard : []).map((entry) => [
-      entry.playerKey,
-      { ...entry },
-    ]),
-  );
-
-  for (const player of room.players) {
-    const key = player.id;
-    const delta = pointsForPlayer(player, room.winner);
-    const didWin = player.role === room.winner;
-    const existing = byKey.get(key);
-
-    if (!existing) {
-      byKey.set(key, {
-        playerKey: key,
-        playerName: player.name,
-        avatarEmoji: player.avatarEmoji ?? null,
-        avatarColorValue: player.avatarColorValue ?? null,
-        totalScore: delta,
-        wins: didWin ? 1 : 0,
-        roundsPlayed: 1,
-        lastRoundDelta: delta,
-      });
-    } else {
-      byKey.set(key, {
-        ...existing,
-        playerName: player.name,
-        avatarEmoji: player.avatarEmoji ?? existing.avatarEmoji ?? null,
-        avatarColorValue:
-          player.avatarColorValue ?? existing.avatarColorValue ?? null,
-        totalScore: (Number(existing.totalScore) || 0) + delta,
-        wins: (Number(existing.wins) || 0) + (didWin ? 1 : 0),
-        roundsPlayed: (Number(existing.roundsPlayed) || 0) + 1,
-        lastRoundDelta: delta,
-      });
-    }
-  }
-
-  room.leaderboard = Array.from(byKey.values()).sort(
-    (a, b) =>
-      b.totalScore - a.totalScore ||
-      b.wins - a.wins ||
-      a.playerName.localeCompare(b.playerName),
-  );
-  room.completedMatches = (Number(room.completedMatches) || 0) + 1;
-  room.roundScored = true;
 }
