@@ -726,6 +726,7 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
       syncConfigToPlayerCount(updated);
 
       if (updated.phase === RoundPhase.GAME_OVER) {
+        recordRoundResultIfGameOver(updated);
         roomManager.bumpVersion(updated);
         emitSnapshot(io, roomManager, updated);
         return;
@@ -744,6 +745,8 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
           updated.winner = winnerAfterLeave;
           updated.phase = RoundPhase.GAME_OVER;
           updated.phaseEndsAt = null;
+          clearDiscussionTurns(updated);
+          recordRoundResultIfGameOver(updated);
           clearDiscussionTurns(updated);
           io.to(updated.code).emit("room_error", {
             message: `${leavingName} keluar saat giliran tebakan. Ronde selesai!`,
@@ -773,6 +776,8 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
         updated.phase = RoundPhase.GAME_OVER;
         updated.phaseEndsAt = null;
         updated.pendingMrWhitePlayerId = null;
+        clearDiscussionTurns(updated);
+        recordRoundResultIfGameOver(updated);
         clearDiscussionTurns(updated);
         roomManager.bumpVersion(updated);
         io.to(updated.code).emit("room_error", {

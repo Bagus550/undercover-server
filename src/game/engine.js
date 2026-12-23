@@ -81,6 +81,7 @@ function handleTieWithTwoAlive(room) {
     room.phase = RoundPhase.GAME_OVER;
     room.phaseEndsAt = null;
     room.pendingMrWhitePlayerId = null;
+    recordRoundResultIfGameOver(room);
     clearDiscussionTurns(room);
     room.updatedAt = Date.now();
     return { nextPhase: RoundPhase.GAME_OVER, outcome: VoteOutcome.TIE_SKIP };
@@ -524,6 +525,8 @@ export function completeEliminationReveal(room) {
   if (room.winner) {
     room.phase = RoundPhase.GAME_OVER;
     room.phaseEndsAt = null;
+    room.pendingMrWhitePlayerId = null;
+    recordRoundResultIfGameOver(room);
     room.updatedAt = Date.now();
     return true;
   }
@@ -562,6 +565,7 @@ export function resolveMrWhiteGuess(room, guess) {
     room.winner = Role.MR_WHITE;
     room.phase = RoundPhase.GAME_OVER;
     room.phaseEndsAt = null;
+    recordRoundResultIfGameOver(room);
     room.updatedAt = Date.now();
     return { isCorrect: true, winner: Role.MR_WHITE };
   }
@@ -574,6 +578,8 @@ export function resolveMrWhiteGuess(room, guess) {
     room.phase = RoundPhase.GAME_OVER;
     room.phaseEndsAt = null;
     clearDiscussionTurns(room);
+    recordRoundResultIfGameOver(room);
+    clearDiscussionTurns(room);
     room.updatedAt = Date.now();
     return { isCorrect: false, winner: Role.CIVILIAN };
   }
@@ -583,6 +589,8 @@ export function resolveMrWhiteGuess(room, guess) {
   if (winner) {
     room.phase = RoundPhase.GAME_OVER;
     room.phaseEndsAt = null;
+    clearDiscussionTurns(room);
+    recordRoundResultIfGameOver(room);
     clearDiscussionTurns(room);
   } else {
     room.roundNumber += 1;
