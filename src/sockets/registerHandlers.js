@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { RoundPhase } from "../game/types.js";
+import { Role, RoundPhase } from "../game/types.js";
 import {
   clearDiscussionTurns,
   completeEliminationReveal,
@@ -28,6 +28,62 @@ function emitRoomNotice(io, room, message) {
     message,
     timestamp: Date.now(),
   });
+}
+
+function tryReassignLeavingInfiltrator(io, roomManager, room, leavingPlayer) {
+  if (
+    !leavingPlayer ||
+    !leavingPlayer.isAlive ||
+    (leavingPlayer.role !== Role.UNDERCOVER &&
+      leavingPlayer.role !== Role.MR_WHITE)
+  ) {
+    return false;
+  }
+  if (
+    room.phase === RoundPhase.LOBBY ||
+    room.phase === RoundPhase.GAME_OVER ||
+    room.phase === RoundPhase.MR_WHITE_GUESS
+  ) {
+    return false;
+  }
+  if (room.players.length < 3) {
+    return false;
+  }
+
+  let candidates = room.players.filter(
+    (p) => p.isAlive && p.isConnected && p.role === Role.CIVILIAN,
+  );
+  if (candidates.length === 0) {
+    candidates = room.players.filter(
+      (p) => p.isAlive && p.role === Role.CIVILIAN,
+    );
+  }
+  // Butuh minimal 2 Civilian hidup agar setelah 1 diganti tetap tersisa >= 1 Civilian.
+  if (candidates.length < 2) {
+    return false;
+  }
+
+  const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+  const newRole = leavingPlayer.role;
+  const newSecretWord =
+    newRole === Role.UNDERCOVER
+      ? (room.activeWordPair?.undercover ?? null)
+      : null;
+
+  chosen.role = newRole;
+  chosen.secretWord = newSecretWord;
+
+  emitPrivateRoleToPlayer(io, roomManager, room, chosen);
+  if (chosen.socketId && chosen.isConnected) {
+    io.to(chosen.socketId).emit("role_reassigned", {
+      roomCode: room.code,
+      playerId: chosen.id,
+      role: chosen.role,
+      secretWord: chosen.secretWord,
+      replacedName: leavingPlayer.name || "Pemain",
+    });
+  }
+  return true;
 }
 
 function emitRoomError(socket, message) {
@@ -743,9 +799,9 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
           resetRoomToLobby(updated);
           syncConfigToPlayerCount(updated);
           roomManager.bumpVersion(updated);
-          io.to(updated.code).emit("room_notice", {
+          io.to(updated.code).emit("returned_to_lobby", {
             roomCode: updated.code,
-            message: `${leavingName} keluar. Pemain tersisa ${updated.players.length}, room kembali ke lobby.`,
+            reason: `${leavingName} keluar dari permainan. Pemain tersisa ${updated.players.length} (kurang dari 3), sehingga semua pemain dikembalikan ke room tunggu.`,
             timestamp: Date.now(),
           });
           emitSnapshot(io, roomManager, updated);
@@ -773,8 +829,10 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
         roomManager.clearRoomTimers(updated.code);
         resetRoomToLobby(updated);
         roomManager.bumpVersion(updated);
-        io.to(updated.code).emit("room_error", {
-          message: `${leavingName} keluar. Pemain tersisa kurang dari 3, permainan dikembalikan ke lobby.`,
+        io.to(updated.code).emit("returned_to_lobby", {
+          roomCode: updated.code,
+          reason: `${leavingName} keluar dari permainan. Pemain tersisa ${updated.players.length} (kurang dari 3), sehingga permainan dikembalikan ke room tunggu.`,
+          timestamp: Date.now(),
         });
         emitSnapshot(io, roomManager, updated);
         cb?.({ ok: true });
@@ -782,6 +840,22 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
       }
 
       syncConfigToPlayerCount(updated);
+
+      // Jika yang keluar adalah Undercover/Mr. White yang masih hidup,
+      // coba alihkan perannya ke salah satu Civilian hidup agar permainan tetap berlanjut.
+      const wasReassigned = tryReassignLeavingInfiltrator(
+        io,
+        roomManager,
+        updated,
+        leavingPlayer,
+      );
+      if (wasReassigned) {
+        emitRoomNotice(
+          io,
+          updated,
+          `${leavingName} keluar. Komposisi peran telah disesuaikan agar permainan tetap berjalan.`,
+        );
+      }
 
       if (updated.phase === RoundPhase.GAME_OVER) {
         recordRoundResultIfGameOver(updated);
