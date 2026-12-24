@@ -331,45 +331,6 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
           roomManager.projectPrivateRole(res.room, res.player),
         );
       }
-
-      bindSocketToPlayer(res.room.code, res.player.id);
-      cb?.({
-        ok: true,
-        roomCode: res.room.code,
-        playerId: res.player.id,
-        reconnectToken: res.player.reconnectToken,
-        phase: res.room.phase,
-      });
-      emitSnapshot(io, roomManager, res.room);
-
-      if (res.room.phase === RoundPhase.DISCUSSION && !res.room.turnsComplete) {
-        const aliveConnected = res.room.players.filter(
-          (p) => p.isAlive && p.isConnected,
-        );
-        const order = Array.isArray(res.room.turnOrder)
-          ? res.room.turnOrder
-          : [];
-        const hasValidSpeaker =
-          order.length > 0 &&
-          res.room.turnIndex >= 0 &&
-          res.room.turnIndex < order.length &&
-          aliveConnected.some((p) => p.id === order[res.room.turnIndex]);
-
-        if (
-          aliveConnected.length > 1 &&
-          (!hasValidSpeaker ||
-            !res.room.turnEndsAt ||
-            res.room.turnEndsAt <= Date.now())
-        ) {
-          if (order.length === 0) {
-            initDiscussionTurns(res.room);
-          } else {
-            advanceChatTurn(io, roomManager, res.room);
-            return;
-          }
-        }
-        scheduleTurnTimeout(io, roomManager, res.room);
-      }
     },
   );
 
@@ -690,9 +651,12 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     emitSnapshot(io, roomManager, room);
   });
 
-  socket.on("leave_room", ({ roomCode } = {}) => {
+  socket.on("leave_room", ({ roomCode } = {}, cb) => {
     const code = normalizeRoomCode(roomCode) || boundRoomCode;
-    if (!code || !boundPlayerId) return;
+    if (!code || !boundPlayerId) {
+      cb?.({ ok: false });
+      return;
+    }
 
     const existingRoom = roomManager.getRoom(code);
     const leavingPlayer = existingRoom?.players.find(
@@ -706,11 +670,12 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
       boundRoomCode = null;
       boundPlayerId = null;
     }
-    if (!updated) return;
+    if (!updated) {
+      cb?.({ ok: true });
+      return;
+    }
 
-    // Jika permainan sedang berjalan atau sudah selesai, sesuaikan jumlah pemain.
     if (updated.phase !== RoundPhase.LOBBY) {
-      // Fallback 1: tersisa < 3 pemain -> game tidak valid, kembalikan ke lobby.
       if (updated.players.length < 3) {
         roomManager.clearRoomTimers(updated.code);
         resetRoomToLobby(updated);
@@ -719,20 +684,20 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
           message: `${leavingName} keluar. Pemain tersisa kurang dari 3, permainan dikembalikan ke lobby.`,
         });
         emitSnapshot(io, roomManager, updated);
+        cb?.({ ok: true });
         return;
       }
 
-      // Fallback 2: tersisa >= 3 pemain -> sesuaikan playerCount untuk ronde berikutnya.
       syncConfigToPlayerCount(updated);
 
       if (updated.phase === RoundPhase.GAME_OVER) {
         recordRoundResultIfGameOver(updated);
         roomManager.bumpVersion(updated);
         emitSnapshot(io, roomManager, updated);
+        cb?.({ ok: true });
         return;
       }
 
-      // Jika Mr. White yang sedang menebak keluar, evaluasi pemenang.
       if (
         updated.phase === RoundPhase.MR_WHITE_GUESS &&
         updated.pendingMrWhitePlayerId === leavingPlayer?.id
@@ -747,7 +712,6 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
           updated.phaseEndsAt = null;
           clearDiscussionTurns(updated);
           recordRoundResultIfGameOver(updated);
-          clearDiscussionTurns(updated);
           io.to(updated.code).emit("room_error", {
             message: `${leavingName} keluar saat giliran tebakan. Ronde selesai!`,
           });
@@ -764,10 +728,10 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
         }
         roomManager.bumpVersion(updated);
         emitSnapshot(io, roomManager, updated);
+        cb?.({ ok: true });
         return;
       }
 
-      // Cek apakah keluarnya pemain langsung memicu kemenangan (mis. Undercover terakhir keluar).
       const winner = evaluateWinner(updated);
       if (winner) {
         roomManager.clearPhaseTimeout(updated.code);
@@ -778,16 +742,15 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
         updated.pendingMrWhitePlayerId = null;
         clearDiscussionTurns(updated);
         recordRoundResultIfGameOver(updated);
-        clearDiscussionTurns(updated);
         roomManager.bumpVersion(updated);
         io.to(updated.code).emit("room_error", {
           message: `${leavingName} keluar dari permainan. Ronde berakhir otomatis!`,
         });
         emitSnapshot(io, roomManager, updated);
+        cb?.({ ok: true });
         return;
       }
 
-      // Jika sedang fase voting dan semua pemain hidup yang tersisa sudah vote, langsung hitung.
       if (updated.phase === RoundPhase.VOTING) {
         const voters = getVotingVoters(updated);
         const allVoted =
@@ -806,11 +769,11 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
           if (tallyOutcome.nextPhase === RoundPhase.ELIMINATION_REVEAL) {
             scheduleEliminationAdvance(io, roomManager, updated);
           }
+          cb?.({ ok: true });
           return;
         }
       }
 
-      // Jika sedang diskusi, rapikan turnOrder & lanjutkan giliran bila perlu.
       if (updated.phase === RoundPhase.DISCUSSION) {
         updated.turnOrder = Array.isArray(updated.turnOrder)
           ? updated.turnOrder.filter((id) => id !== leavingPlayer?.id)
@@ -832,6 +795,7 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
           )
         ) {
           advanceChatTurn(io, roomManager, updated);
+          cb?.({ ok: true });
           return;
         }
       }
@@ -840,6 +804,7 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     }
 
     emitSnapshot(io, roomManager, updated);
+    cb?.({ ok: true });
   });
 
   socket.on("disconnect", () => {
