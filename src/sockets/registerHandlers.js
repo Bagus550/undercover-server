@@ -573,6 +573,17 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
       if (tallyOutcome.nextPhase === RoundPhase.DISCUSSION) {
         scheduleTurnTimeout(io, roomManager, room);
       }
+      if (room.phase === RoundPhase.GAME_OVER) {
+        const connectedPlayers = room.players.filter((p) => p.isConnected);
+        const allReady =
+          connectedPlayers.length > 0 &&
+          connectedPlayers.every((p) => room.phaseAcks.includes(p.id));
+        if (allReady) {
+          roomManager.clearRoomTimers(room.code);
+          resetRoomToLobby(room);
+        }
+      }
+
       roomManager.bumpVersion(room);
       emitSnapshot(io, roomManager, room);
 
@@ -651,21 +662,68 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     emitSnapshot(io, roomManager, room);
   });
 
+  socket.on("return_to_lobby", ({ roomCode } = {}) => {
+    const code = normalizeRoomCode(roomCode) || boundRoomCode;
+    const { room, actor } = findBoundActor(
+      roomManager,
+      code,
+      boundPlayerId,
+      socket.id,
+    );
+    if (!room || !actor) {
+      emitRoomError(socket, "Sesi pemain tidak ditemukan.");
+      return;
+    }
+    if (room.phase !== RoundPhase.GAME_OVER) {
+      emitRoomError(
+        socket,
+        "Kembali ke room tunggu hanya bisa saat ronde selesai.",
+      );
+      return;
+    }
+
+    if (!room.phaseAcks.includes(actor.id)) {
+      room.phaseAcks.push(actor.id);
+    }
+
+    const connectedPlayers = room.players.filter((p) => p.isConnected);
+    const allReady =
+      connectedPlayers.length > 0 &&
+      connectedPlayers.every((p) => room.phaseAcks.includes(p.id));
+
+    if (allReady) {
+      roomManager.clearRoomTimers(room.code);
+      resetRoomToLobby(room);
+    }
+
+    roomManager.bumpVersion(room);
+    emitSnapshot(io, roomManager, room);
+  });
+
   socket.on("leave_room", ({ roomCode } = {}, cb) => {
     const code = normalizeRoomCode(roomCode) || boundRoomCode;
-    if (!code || !boundPlayerId) {
+    if (!code) {
       cb?.({ ok: false });
       return;
     }
 
     const existingRoom = roomManager.getRoom(code);
     const leavingPlayer = existingRoom?.players.find(
-      (p) => p.id === boundPlayerId,
+      (p) => (boundPlayerId && p.id === boundPlayerId) || p.socketId === socket.id,
     );
-    const leavingName = leavingPlayer?.name || "Pemain";
+    if (!leavingPlayer) {
+      socket.leave(code);
+      if (code === boundRoomCode) {
+        boundRoomCode = null;
+        boundPlayerId = null;
+      }
+      cb?.({ ok: true });
+      return;
+    }
+    const leavingName = leavingPlayer.name || "Pemain";
 
     socket.leave(code);
-    const updated = roomManager.removePlayer(code, boundPlayerId);
+    const updated = roomManager.removePlayer(code, leavingPlayer.id);
     if (code === boundRoomCode) {
       boundRoomCode = null;
       boundPlayerId = null;
@@ -695,8 +753,16 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
           return;
         }
 
-        // > 2 pemain tersisa: sesuaikan config & pertahankan host baru di gameOver
+        // > 2 pemain tersisa: sesuaikan config & cek apakah semua yang tersisa siap ke lobby
         syncConfigToPlayerCount(updated);
+        const connectedAfterLeave = updated.players.filter((p) => p.isConnected);
+        const allReadyForLobby =
+          connectedAfterLeave.length > 0 &&
+          connectedAfterLeave.every((p) => updated.phaseAcks.includes(p.id));
+        if (allReadyForLobby) {
+          roomManager.clearRoomTimers(updated.code);
+          resetRoomToLobby(updated);
+        }
         roomManager.bumpVersion(updated);
         emitSnapshot(io, roomManager, updated);
         cb?.({ ok: true });
@@ -921,6 +987,17 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
             },
           );
           return;
+        }
+      }
+
+      if (room.phase === RoundPhase.GAME_OVER) {
+        const connectedPlayers = room.players.filter((p) => p.isConnected);
+        const allReady =
+          connectedPlayers.length > 0 &&
+          connectedPlayers.every((p) => room.phaseAcks.includes(p.id));
+        if (allReady) {
+          roomManager.clearRoomTimers(room.code);
+          resetRoomToLobby(room);
         }
       }
 

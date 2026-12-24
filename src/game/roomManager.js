@@ -350,6 +350,10 @@ export class RoomManager {
         room.phase === RoundPhase.DISCUSSION && Array.isArray(room.phaseAcks)
           ? [...room.phaseAcks]
           : [],
+      lobbyReadyPlayerIds:
+        room.phase === RoundPhase.GAME_OVER && Array.isArray(room.phaseAcks)
+          ? [...room.phaseAcks]
+          : [],
       lastVoteResult: room.lastVoteResult
         ? {
             outcome: room.lastVoteResult.outcome,
