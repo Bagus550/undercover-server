@@ -256,14 +256,14 @@ export class RoomManager {
     const timer = setTimeout(() => {
       this.hostTimers.delete(key);
       const current = this.getRoom(roomCode);
-      if (!current) return;
+      if (!current || current.hostId !== disconnectedPlayerId) return;
       const oldHost = current.players.find(
         (p) => p.id === disconnectedPlayerId,
       );
-      if (oldHost?.isConnected) return;
+      if (!oldHost || oldHost.isConnected) return;
 
       const candidate = current.players.find((p) => p.isConnected);
-      if (!candidate) return;
+      if (!candidate || candidate.id === current.hostId) return;
 
       current.hostId = candidate.id;
       this.bumpVersion(current);

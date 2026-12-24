@@ -676,6 +676,33 @@ export function registerHandlers(io, socket, roomManager, wordBank) {
     }
 
     if (updated.phase !== RoundPhase.LOBBY) {
+      if (updated.phase === RoundPhase.GAME_OVER) {
+        recordRoundResultIfGameOver(updated);
+
+        // <= 2 pemain tersisa: kembalikan ke lobby dengan host baru (sudah di-migrate oleh removePlayer)
+        if (updated.players.length <= 2) {
+          roomManager.clearRoomTimers(updated.code);
+          resetRoomToLobby(updated);
+          syncConfigToPlayerCount(updated);
+          roomManager.bumpVersion(updated);
+          io.to(updated.code).emit("room_notice", {
+            roomCode: updated.code,
+            message: `${leavingName} keluar. Pemain tersisa ${updated.players.length}, room kembali ke lobby.`,
+            timestamp: Date.now(),
+          });
+          emitSnapshot(io, roomManager, updated);
+          cb?.({ ok: true });
+          return;
+        }
+
+        // > 2 pemain tersisa: sesuaikan config & pertahankan host baru di gameOver
+        syncConfigToPlayerCount(updated);
+        roomManager.bumpVersion(updated);
+        emitSnapshot(io, roomManager, updated);
+        cb?.({ ok: true });
+        return;
+      }
+      
       if (updated.players.length < 3) {
         roomManager.clearRoomTimers(updated.code);
         resetRoomToLobby(updated);
